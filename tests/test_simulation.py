@@ -245,3 +245,14 @@ def test_solid_sand_stays_sand(monkeypatch):
 def test_ice_floats_on_water():
     assert DENSITY[WATER, SOLID] < DENSITY[WATER, LIQUID]
     assert DENSITY[WATER, GAS] < DENSITY[WATER, SOLID]
+
+
+def test_melting_point_follows_moving_particles():
+    w = World(30, 30, seed=13)
+    w.paint(15, 15, STONE, radius=6)
+    w.paint(15, 2, WATER, radius=1)
+    for _ in range(5):
+        w.step()
+        occ = w.cells != EMPTY
+        assert (w.melt[occ & (w.cells == WATER)] == 273).all()
+        assert (w.melt[occ & (w.cells == STONE)] >= 1473).all()

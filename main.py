@@ -66,7 +66,8 @@ def describe_cell(world: World, gx: int, gy: int) -> str:
     m = MATERIALS[material]
     state = int(world.state[gx, gy])
     t = float(world.temp[gx, gy])
-    return (f"{m.phase(state).name} ({STATE_NAMES[state]}, {t:.0f} K = {t - 273.15:.0f} °C, "
+    celsius = round(t - 273.15) + 0  # + 0 evita "-0"
+    return (f"{m.phase(state).name} ({STATE_NAMES[state]}, {t:.0f} K = {celsius} °C, "
             f"fusão {world.melt[gx, gy]:.0f} K, profundidade {world.depth[gx, gy]})")
 
 

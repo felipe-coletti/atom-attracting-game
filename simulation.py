@@ -365,5 +365,6 @@ class World:
         self.energy[nx, ny] = max(0.0, self.energy[nx, ny] + gain)
 
     def _swap(self, x, y, nx, ny):
-        for a in (self.cells, self.state, self.energy, self.temp):
+        # Fusão e ebulição acompanham a partícula até a pressão ser recalculada.
+        for a in (self.cells, self.state, self.energy, self.temp, self.melt, self.boil):
             a[x, y], a[nx, ny] = a[nx, ny], a[x, y]
