@@ -55,6 +55,11 @@ class Material:
     gas: Phase
     powder: bool = False  # sólido em pó escorrega pelas diagonais; senão é rígido
     freezes_into: int | None = None  # material em que o líquido vira ao solidificar
+    # Quanto a fusão e a ebulição sobem por célula de profundidade (fração do
+    # valor na superfície). A pressão dificulta derreter e ferver.
+    pressure_melt: float = 0.0
+    pressure_boil: float = 0.0
+    radiogenic: float = 0.0  # J por tick gerados por decaimento radioativo
 
     def phase(self, state: int) -> Phase:
         return (self.solid, self.liquid, self.gas)[state]
@@ -67,7 +72,8 @@ def _gas(name, color, density):
 
 
 # Vidro aqui é sílica fundida: mesma fusão e ebulição da areia (quartzo).
-_SILICA = dict(melt=1986, boil=2503, latent_fusion=380.0, latent_vapor=8000.0)
+_SILICA = dict(melt=1986, boil=2503, latent_fusion=380.0, latent_vapor=8000.0,
+               pressure_melt=0.015, pressure_boil=0.015, radiogenic=1.2)
 
 MATERIALS: dict[int, Material] = {
     SAND: Material(
@@ -78,18 +84,23 @@ MATERIALS: dict[int, Material] = {
     ),
     WATER: Material(
         "Água", melt=273, boil=373, latent_fusion=334.0, latent_vapor=2260.0,
+        # A pressão quase não muda a fusão do gelo, mas sobe muito a ebulição:
+        # no fundo do oceano a água segue líquida acima de 373 K.
+        pressure_melt=0.0, pressure_boil=0.05,
         solid=Phase("Gelo", (180, 220, 255), 0.92, 0.6, 1.9, 0.1),   # gelo boia na água
         liquid=Phase("Água", (60, 120, 230), 1.0, 1.5, 4.2, 0.1),
         gas=_gas("Vapor", (200, 210, 230), 0.05),
     ),
     STONE: Material(
         "Pedra", melt=1473, boil=2773, latent_fusion=1100.0, latent_vapor=8000.0,
+        pressure_melt=0.015, pressure_boil=0.015, radiogenic=2.0,  # urânio, tório, potássio
         solid=Phase("Pedra", (120, 120, 130), 3.0, 0.6, 2.4, 0.12),
         liquid=Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.1),
         gas=_gas("Vapor de rocha", (180, 140, 130), 0.25),
     ),
     IRON: Material(
         "Ferro", melt=1811, boil=3134, latent_fusion=1930.0, latent_vapor=12000.0,
+        pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.2,
         solid=Phase("Ferro", (170, 175, 185), 7.8, 0.5, 3.5, 0.2),
         liquid=Phase("Ferro derretido", (255, 170, 60), 7.0, 1.0, 3.0, 0.15),
         gas=_gas("Vapor de ferro", (210, 200, 190), 0.4),
@@ -110,6 +121,11 @@ HEAT_CAPACITY = np.ones((N_MATERIALS, 3))
 DIFFUSIVITY = np.zeros((N_MATERIALS, 3))
 MELT = np.zeros(N_MATERIALS)
 BOIL = np.zeros(N_MATERIALS)
+PRESSURE_MELT = np.zeros(N_MATERIALS)
+PRESSURE_BOIL = np.zeros(N_MATERIALS)
+RADIOGENIC = np.zeros(N_MATERIALS)
+LATENT_FUSION = np.zeros(N_MATERIALS)
+LATENT_VAPOR = np.zeros(N_MATERIALS)
 FREEZES_INTO = np.arange(N_MATERIALS, dtype=np.uint8)
 # Energias (J/cm³) em que começam e terminam a fusão e a ebulição.
 E_MELT_START = np.zeros(N_MATERIALS)
@@ -119,6 +135,9 @@ E_BOIL_END = np.zeros(N_MATERIALS)
 
 for _id, _m in MATERIALS.items():
     MELT[_id], BOIL[_id] = _m.melt, _m.boil
+    PRESSURE_MELT[_id], PRESSURE_BOIL[_id] = _m.pressure_melt, _m.pressure_boil
+    RADIOGENIC[_id] = _m.radiogenic
+    LATENT_FUSION[_id], LATENT_VAPOR[_id] = _m.latent_fusion, _m.latent_vapor
     if _m.freezes_into is not None:
         FREEZES_INTO[_id] = _m.freezes_into
     for _s in (SOLID, LIQUID, GAS):
@@ -154,11 +173,24 @@ def energy_for(material: int, temp: float, state: int | None = None) -> float:
     return E_BOIL_END[material] + m.gas.heat_capacity * max(temp - m.boil, 0)
 
 
-def temperature_from_energy(mat: np.ndarray, energy: np.ndarray) -> np.ndarray:
+def _thresholds(mat, melt=None, boil=None):
+    """Energias de início e fim da fusão e da ebulição de cada célula.
+
+    `melt` e `boil` permitem pontos de fusão/ebulição por célula (subidos pela
+    pressão); sem eles valem os da superfície.
+    """
+    tm = MELT[mat] if melt is None else melt
+    tb = BOIL[mat] if boil is None else boil
+    ems = HEAT_CAPACITY[mat, SOLID] * tm
+    eme = ems + LATENT_FUSION[mat]
+    ebs = eme + HEAT_CAPACITY[mat, LIQUID] * (tb - tm)
+    ebe = ebs + LATENT_VAPOR[mat]
+    return tm, tb, ems, eme, ebs, ebe
+
+
+def temperature_from_energy(mat, energy, melt=None, boil=None):
     """Temperatura (K) de cada célula a partir da energia; vetorizado."""
-    ems, eme = E_MELT_START[mat], E_MELT_END[mat]
-    ebs, ebe = E_BOIL_START[mat], E_BOIL_END[mat]
-    tm, tb = MELT[mat], BOIL[mat]
+    tm, tb, ems, eme, ebs, ebe = _thresholds(mat, melt, boil)
     return np.select(
         [energy < ems, energy < eme, energy < ebs, energy < ebe],
         [energy / HEAT_CAPACITY[mat, SOLID], tm,
@@ -167,15 +199,14 @@ def temperature_from_energy(mat: np.ndarray, energy: np.ndarray) -> np.ndarray:
     )
 
 
-def state_from_energy(mat: np.ndarray, energy: np.ndarray, previous: np.ndarray) -> np.ndarray:
+def state_from_energy(mat, energy, previous, melt=None, boil=None):
     """Estado de cada célula a partir da energia; vetorizado.
 
     Durante uma transição (energia entre o início e o fim do calor latente) a
     célula mantém o estado anterior: o gelo só vira água depois de absorver
     todo o calor de fusão, e a água só congela depois de perdê-lo inteiro.
     """
-    ems, eme = E_MELT_START[mat], E_MELT_END[mat]
-    ebs, ebe = E_BOIL_START[mat], E_BOIL_END[mat]
+    _, _, ems, eme, ebs, ebe = _thresholds(mat, melt, boil)
     melting = (energy >= ems) & (energy < eme)
     boiling = (energy >= ebs) & (energy < ebe)
     new = np.select([energy < ems, energy < ebs, energy < ebe], [SOLID, LIQUID, LIQUID], GAS)

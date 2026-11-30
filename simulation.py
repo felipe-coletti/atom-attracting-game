@@ -27,9 +27,13 @@ particles.py), o que dá calor latente nas mudanças de estado. A cada tick:
 - difusão: vizinhos trocam calor proporcionalmente à diferença de temperatura;
 - irradiação: quem toca o vácuo troca calor com o espaço (lei de
   Stefan-Boltzmann, proporcional a T⁴ - T_espaço⁴);
-- compressão: quem tem muita massa em volta (o interior dos planetas) é
-  aquecido pela pressão. Planetas grandes ficam com núcleo quente e
-  superfície fria; planetas pequenos esfriam por inteiro.
+- decaimento radioativo: rochas geram um pouco de calor o tempo todo;
+- queda: a energia potencial de quem cai vira calor (e quem sobe esfria).
+  Planetas recém-formados nascem quentes e esfriam com o tempo.
+
+A pressão (aproximada pela profundidade: quantas camadas de matéria há até o
+vácuo) sobe os pontos de fusão e ebulição. Por isso o fundo de um planeta
+quente pode continuar sólido, como o núcleo interno da Terra.
 """
 import math
 import random
@@ -37,16 +41,16 @@ import random
 import numpy as np
 
 from particles import (
-    DENSITY, DIFFUSIVITY, EMPTY, FREEZES_INTO, GAS, HEAT_CAPACITY, LIQUID, MATERIALS,
-    ROOM_TEMP, SOLID, energy_for, speed_for, state_for, state_from_energy,
-    temperature_from_energy,
+    BOIL, DENSITY, DIFFUSIVITY, EMPTY, FREEZES_INTO, GAS, HEAT_CAPACITY, LIQUID, MATERIALS,
+    MELT, PRESSURE_BOIL, PRESSURE_MELT, RADIOGENIC, ROOM_TEMP, SOLID, energy_for, speed_for,
+    state_for, state_from_energy, temperature_from_energy,
 )
 
 FALLOFF = 1.0              # força ∝ 1 / r^FALLOFF
 SPACE_TEMP = 3.0           # K; o espaço real fica perto de 3 K. Ajustável no jogo.
 RADIATION = 2e-9           # constante de irradiação (J por tick por lado exposto por K⁴)
-COMPRESSION_RADIUS = 10    # raio (células) da vizinhança usada para medir a pressão
-COMPRESSION_HEAT = 3.0     # J por tick ganhos por uma célula sob pressão máxima
+RADIOGENIC_SCALE = 1.0     # multiplica o calor radioativo de cada material
+FALL_HEAT = 0.05           # fração da energia potencial que vira calor ao cair
 GAS_RANDOMNESS = 0.6       # chance de um gás andar numa direção aleatória (agitação)
 RIGID_SLIDE = 0.15         # chance de um sólido rígido escorregar pela diagonal (tombar)
 MAX_TEMP = 6000.0
@@ -87,10 +91,9 @@ def direction_index(fx: float, fy: float, rng: random.Random) -> int:
 
 
 class GravityField:
-    """Campo gravitacional, potencial e massa local da grade inteira via FFT."""
+    """Campo gravitacional e potencial da grade inteira via FFT."""
 
-    def __init__(self, width: int, height: int, falloff: float = FALLOFF,
-                 local_radius: int = COMPRESSION_RADIUS):
+    def __init__(self, width: int, height: int, falloff: float = FALLOFF):
         self.width, self.height = width, height
         self.shape = (2 * width, 2 * height)  # preenchimento com zeros: sem "dar a volta"
         ox = np.fft.fftfreq(self.shape[0], 1 / self.shape[0])[:, None]  # deslocamentos em x
@@ -106,20 +109,32 @@ class GravityField:
         # x e y vão juntos num núcleo complexo (x + iy): uma FFT inversa em vez de duas.
         self.kfield = np.fft.fft2(-(ox + 1j * oy) * w)
         self.kphi = np.fft.rfft2(phi)
-        disk = (np.hypot(ox, oy) <= local_radius).astype(float)
-        self.disk_area = disk.sum()
-        self.kdisk = np.fft.rfft2(disk)
 
     def compute(self, mass: np.ndarray):
-        """Devolve (campo x, campo y, potencial, massa num disco em volta de cada célula)."""
+        """Devolve (campo x, campo y, potencial)."""
         m = np.fft.fft2(mass, s=self.shape)
         crop = (slice(0, self.width), slice(0, self.height))
         field = np.fft.ifft2(m * self.kfield)[crop]
         # O espectro de um sinal real é simétrico: a metade dele basta para a rfft.
         half = m[:, : self.shape[1] // 2 + 1]
         pot = np.fft.irfft2(half * self.kphi, s=self.shape)[crop]
-        local = np.fft.irfft2(half * self.kdisk, s=self.shape)[crop]
-        return field.real, field.imag, pot, local
+        return field.real, field.imag, pot
+
+
+def depth_map(filled: np.ndarray) -> np.ndarray:
+    """Profundidade de cada célula: 0 na superfície, +1 a cada camada para dentro.
+
+    Calculada por erosões sucessivas (remove a camada exposta ao vácuo, conta,
+    repete). As bordas do mundo contam como parede, não como vácuo.
+    """
+    depth = np.zeros(filled.shape, dtype=np.int32)
+    cur = filled.copy()
+    while True:
+        p = np.pad(cur, 1, constant_values=True)
+        cur = cur & p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]
+        if not cur.any():
+            return depth
+        depth += cur
 
 
 class World:
@@ -136,6 +151,11 @@ class World:
         self.gravity = GravityField(width, height, falloff)
         self.field = None
         self._fields = None
+        self._pot = None
+        # Pontos de fusão/ebulição de cada célula, subidos pela pressão.
+        self.depth = np.zeros((width, height), dtype=np.int32)
+        self.melt = np.zeros((width, height))
+        self.boil = np.zeros((width, height))
 
     # ---- edição -------------------------------------------------------
     def _brush(self, cx: int, cy: int, radius: int):
@@ -154,6 +174,8 @@ class World:
                 self.state[x, y] = state
                 self.energy[x, y] = energy
                 self.temp[x, y] = temp
+                self.melt[x, y] = MELT[material]  # pressão recalculada no próximo tick
+                self.boil[x, y] = BOIL[material]
 
     def erase(self, cx: int, cy: int, radius: int = 0):
         for x, y in self._brush(cx, cy, radius):
@@ -180,6 +202,7 @@ class World:
     # ---- simulação ----------------------------------------------------
     def step(self):
         self._compute_fields()
+        self.update_pressure()
         self.exchange_heat()
         self.update_states()
         self.move()
@@ -189,12 +212,28 @@ class World:
         mass[self.cells == EMPTY] = 0.0
         self._fields = self.gravity.compute(mass)
 
+    def update_pressure(self):
+        """Profundidade de cada célula e pontos de fusão/ebulição subidos pela pressão.
+
+        Gases não fazem pressão: só sólidos e líquidos contam como camadas.
+        """
+        filled = (self.cells != EMPTY) & (self.state != GAS)
+        self.depth = depth_map(filled)
+        c = self.cells
+        self.melt = MELT[c] * (1.0 + PRESSURE_MELT[c] * self.depth)
+        self.boil = BOIL[c] * (1.0 + PRESSURE_BOIL[c] * self.depth)
+
+    def _temperature(self):
+        t = temperature_from_energy(self.cells, self.energy, self.melt, self.boil)
+        t[self.cells == EMPTY] = 0.0
+        return np.minimum(t, MAX_TEMP)
+
     def exchange_heat(self):
-        """Difusão entre vizinhos, irradiação para o espaço e aquecimento por compressão."""
+        """Difusão entre vizinhos, irradiação para o espaço e calor radioativo."""
         occ = self.cells != EMPTY
         if not occ.any():
             return
-        t = self.temp
+        t = self.temp = self._temperature()  # o movimento pode ter mudado a energia
         cap = HEAT_CAPACITY[self.cells, self.state]
         # "Condutância" de cada célula: fração da diferença trocada × capacidade térmica.
         g = np.where(occ, DIFFUSIVITY[self.cells, self.state] * cap, 0.0)
@@ -220,18 +259,13 @@ class World:
         limit = 0.2 * cap * np.abs(t - ts)
         delta -= np.clip(rad, -limit, limit)
 
-        # Compressão: proporcional ao quadrado da fração de massa em volta.
-        if self._fields is None:
-            self._compute_fields()
-        local = self._fields[3]
-        pressure = np.clip(local / (self.gravity.disk_area * 3.0), 0.0, 2.0)
-        delta += COMPRESSION_HEAT * pressure ** 2
+        delta += RADIOGENIC_SCALE * RADIOGENIC[self.cells]
 
         delta[~occ] = 0.0
         self.energy += delta
         np.maximum(self.energy, 0.0, out=self.energy)
         self.energy[~occ] = 0.0
-        self.temp = np.minimum(temperature_from_energy(self.cells, self.energy), MAX_TEMP)
+        self.temp = self._temperature()
 
     def update_states(self):
         """Atualiza o estado pela energia (com calor latente).
@@ -240,16 +274,16 @@ class World:
         que esfria vira vidro).
         """
         occ = self.cells != EMPTY
-        new_state = state_from_energy(self.cells, self.energy, self.state)
+        new_state = state_from_energy(self.cells, self.energy, self.state, self.melt, self.boil)
         freezing = occ & (self.state == LIQUID) & (new_state == SOLID)
         self.cells[freezing] = FREEZES_INTO[self.cells[freezing]]
         self.state[occ] = new_state[occ]
         self.state[~occ] = SOLID
 
     def _refresh_thermal(self):
+        self.update_pressure()
         self.update_states()
-        self.temp = temperature_from_energy(self.cells, self.energy)
-        self.temp[self.cells == EMPTY] = 0.0
+        self.temp = self._temperature()
 
     def move(self):
         xs, ys = np.nonzero(self.cells)
@@ -259,7 +293,8 @@ class World:
             return
         if self._fields is None:
             self._compute_fields()
-        fx, fy, pot, _ = self._fields
+        fx, fy, pot = self._fields
+        self._pot = pot
         self.field = (fx, fy)
 
         # Quem está no fundo do poço gravitacional se move primeiro, abrindo
@@ -311,14 +346,23 @@ class World:
             target = self.cells[nx, ny]
             if target == EMPTY:
                 self._swap(x, y, nx, ny)
+                self._fall_heat(x, y, nx, ny, my_density)
                 return nx, ny
             # Afunda no que é menos denso (só na direção da força, não de lado).
-            if (k < 3 and not moved[nx, ny]
-                    and DENSITY[target, self.state[nx, ny]] < my_density):
+            other_density = DENSITY[target, self.state[nx, ny]]
+            if k < 3 and not moved[nx, ny] and other_density < my_density:
                 self._swap(x, y, nx, ny)
+                self._fall_heat(x, y, nx, ny, my_density)
+                self._fall_heat(nx, ny, x, y, other_density)  # quem foi deslocado sobe
                 moved[x, y] = True  # a partícula deslocada já "andou" neste tick
                 return nx, ny
         return None
+
+    def _fall_heat(self, x, y, nx, ny, mass):
+        """A partícula que foi de (x, y) para (nx, ny) ganha a energia potencial
+        perdida como calor (ou esfria, se subiu)."""
+        gain = FALL_HEAT * mass * (self._pot[x, y] - self._pot[nx, ny])
+        self.energy[nx, ny] = max(0.0, self.energy[nx, ny] + gain)
 
     def _swap(self, x, y, nx, ny):
         for a in (self.cells, self.state, self.energy, self.temp):

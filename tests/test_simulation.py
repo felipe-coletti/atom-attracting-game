@@ -38,7 +38,7 @@ def test_fft_field_matches_direct_sum():
     grid = np.zeros((w, h))
     for (x, y), m in zip(pts, masses):
         grid[x, y] = m
-    fx, fy, _, _ = GravityField(w, h).compute(grid)
+    fx, fy, _ = GravityField(w, h).compute(grid)
     for i, (x, y) in enumerate(pts):
         ex, ey = pairwise_force(i, pts, masses)
         assert abs(fx[x, y] - ex) < 1e-9 and abs(fy[x, y] - ey) < 1e-9
@@ -49,7 +49,7 @@ def test_potential_is_deepest_at_the_center_of_a_blob():
     w.paint(20, 20, SAND, radius=6)
     mass = DENSITY[w.cells, w.state]
     mass[w.cells == EMPTY] = 0
-    _, _, pot, _ = w.gravity.compute(mass)
+    _, _, pot = w.gravity.compute(mass)
     assert pot[20, 20] < pot[26, 20] < pot[35, 20]
 
 
@@ -77,8 +77,9 @@ def test_particles_are_conserved():
 # ---- calor ---------------------------------------------------------------
 
 def _no_external_heat(monkeypatch):
-    monkeypatch.setattr(simulation, "COMPRESSION_HEAT", 0.0)
+    monkeypatch.setattr(simulation, "RADIOGENIC_SCALE", 0.0)
     monkeypatch.setattr(simulation, "RADIATION", 0.0)
+    monkeypatch.setattr(simulation, "FALL_HEAT", 0.0)
 
 
 def test_energy_and_temperature_round_trip():
@@ -109,8 +110,21 @@ def test_vacuum_does_not_conduct(monkeypatch):
     assert w.temp[4, 5] == ROOM_TEMP
 
 
+def test_diffusion_conserves_energy(monkeypatch):
+    _no_external_heat(monkeypatch)
+    w = World(30, 30, seed=9)
+    w.paint(15, 15, STONE, radius=8, temp=400)
+    w.paint(15, 15, WATER, radius=12, temp=300)
+    w.heat(15, 15, 800, radius=3)
+    before = w.energy.sum()
+    for _ in range(50):
+        w.update_pressure()
+        w.exchange_heat()
+    assert abs(w.energy.sum() - before) < 1e-6 * before
+
+
 def test_radiation_goes_towards_space_temperature(monkeypatch):
-    monkeypatch.setattr(simulation, "COMPRESSION_HEAT", 0.0)
+    monkeypatch.setattr(simulation, "RADIOGENIC_SCALE", 0.0)
     hot = World(10, 10, seed=4, space_temp=3)
     hot.paint(5, 5, STONE, temp=1000)
     cold = World(10, 10, seed=4, space_temp=600)
@@ -122,15 +136,54 @@ def test_radiation_goes_towards_space_temperature(monkeypatch):
     assert ROOM_TEMP < cold.temp[5, 5] < 600
 
 
-def test_compression_heats_the_inside_of_big_bodies(monkeypatch):
-    monkeypatch.setattr(simulation, "RADIATION", 0.0)
+def test_radiogenic_heat_leaves_big_bodies_hot_inside():
     w = World(60, 60, seed=6)
     w.paint(30, 30, STONE, radius=15)
     w.paint(5, 5, STONE)  # grão isolado
-    for _ in range(20):
-        w._compute_fields()
+    for _ in range(300):
+        w.update_pressure()
         w.exchange_heat()
     assert w.temp[30, 30] > w.temp[44, 30] > w.temp[5, 5]
+
+
+def test_falling_turns_potential_energy_into_heat(monkeypatch):
+    _no_external_heat(monkeypatch)
+    monkeypatch.setattr(simulation, "FALL_HEAT", 0.05)
+    w = World(60, 60, seed=10)
+    w.paint(30, 30, STONE, radius=20, density=0.3)  # nuvem de poeira
+    before = w.energy.sum()
+    for _ in range(60):
+        w.step()
+    assert w.energy.sum() > before * 1.05
+
+
+# ---- pressão --------------------------------------------------------------
+
+def test_depth_map():
+    filled = np.zeros((9, 9), dtype=bool)
+    filled[2:7, 2:7] = True
+    d = simulation.depth_map(filled)
+    assert d[4, 4] == 2 and d[3, 4] == 1 and d[2, 4] == 0 and d[0, 0] == 0
+
+
+def test_pressure_keeps_the_deep_interior_solid(monkeypatch):
+    _no_external_heat(monkeypatch)
+    w = World(40, 40, seed=11)
+    w.paint(20, 20, STONE, radius=14)
+    # Toda a pedra recebe energia de lava a ~1520 K (na pressão da superfície).
+    w.energy[w.cells == STONE] = energy_for(STONE, 1520, LIQUID)
+    w._refresh_thermal()
+    assert w.state[20, 6] == LIQUID    # superfície: derrete
+    assert w.state[20, 20] == SOLID    # centro: a pressão sobe a fusão
+    assert w.melt[20, 20] > w.melt[20, 6]
+
+
+def test_pressure_raises_boiling_point_of_deep_water():
+    w = World(30, 30, seed=12)
+    w.paint(15, 15, WATER, radius=10)
+    w.update_pressure()
+    assert w.boil[15, 15] > w.boil[15, 5] == 373
+    assert w.melt[15, 15] == w.melt[15, 5] == 273
 
 
 def test_space_temperature_is_adjustable():
