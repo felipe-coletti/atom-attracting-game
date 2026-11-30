@@ -24,7 +24,7 @@ python main.py
 | `Espaço` | Pausa |
 | `C` | Limpa a tela |
 
-A barra inferior mostra o material, o estado e a temperatura (K e °C) da célula sob o cursor, e a temperatura do espaço.
+A barra inferior mostra, para a célula sob o cursor, o material, o estado, a temperatura (K e °C), o ponto de fusão já ajustado pela pressão e a profundidade, além da temperatura do espaço.
 
 ## Materiais
 
@@ -57,7 +57,7 @@ Ou seja, a intensidade é `m_j / r^FALLOFF`, na direção de `j`. A massa é a d
 - `FALLOFF = 1` (padrão) é a gravidade de um mundo 2D. Aglomerados distantes viram planetas separados.
 - `FALLOFF = -1` reproduz a soma simples `Σ (p_j − p_i)` do primeiro protótipo. Ela puxa tudo para o centro de massa e forma um único planeta.
 
-Calcular par a par custaria O(n²). Como a soma é uma convolução da grade de massas com um núcleo fixo, ela é feita com **FFT**. O resultado é exatamente igual à soma direta (há um teste que confere isso). A FFT também dá o potencial gravitacional, usado para mover primeiro quem está mais "no fundo", e a massa em volta de cada célula, usada na compressão.
+Calcular par a par custaria O(n²). Como a soma é uma convolução da grade de massas com um núcleo fixo, ela é feita com **FFT**. O resultado é exatamente igual à soma direta (há um teste que confere isso). A FFT também dá o potencial gravitacional, usado para mover primeiro quem está mais "no fundo" e para calcular o calor da queda.
 
 A força define só a **direção**. A **velocidade** vem do material e do estado. Líquidos ficam mais fluidos quando esquentam e gases ficam mais agitados.
 
@@ -73,11 +73,13 @@ sólido ── fusão (T parada, absorve L_f) ── líquido ── ebulição 
 - **Capacidade térmica por material:** a água esquenta devagar e o ferro esquenta rápido.
 - **Difusão:** vizinhas trocam calor. O vácuo não conduz.
 - **Irradiação:** quem toca o vácuo troca calor com o espaço pela lei de Stefan–Boltzmann (∝ T⁴ − T_espaço⁴). Lava forma crosta rápido e gelo quase não perde calor.
-- **Compressão:** quem tem muita massa em volta (o interior dos planetas) é aquecido pela pressão.
+- **Calor radioativo:** rochas geram um pouco de calor o tempo todo, como o urânio, o tório e o potássio da crosta terrestre.
+- **Calor da queda:** a energia potencial de quem cai vira calor, e quem sobe esfria. Uma nuvem de poeira que desaba forma um planeta quente.
+- **Pressão:** quanto mais fundo (camadas de matéria até o vácuo), mais altos os pontos de fusão e ebulição. Por isso o núcleo de um planeta quente pode continuar sólido, como o núcleo interno da Terra, e a água do fundo do oceano ferve acima de 373 K.
 
-O resultado é que **planetas grandes ficam com núcleo quente e superfície fria**, e a água pode existir nos três estados ao mesmo tempo: vapor perto das rochas quentes, oceano líquido e gelo por cima. Planetas pequenos viram bolas de gelo. A temperatura do espaço começa em 3 K, como no espaço real, e pode ser ajustada com `[` e `]`.
+Num planeta grande, o resultado é um equilíbrio: núcleo de ferro quente mas sólido, manto com um pouco de lava aparecendo e sumindo, e oceano com **água nos três estados ao mesmo tempo** (vapor perto das rochas quentes, oceano líquido e gelo por cima). A lava, menos densa, sobe como na vida real (é assim que nascem os vulcões), mas esfria e solidifica perto da superfície. Planetas pequenos viram bolas de gelo. A temperatura do espaço começa em 3 K, como no espaço real, e pode ser ajustada com `[` e `]`.
 
-Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIATION`, `COMPRESSION_HEAT`, `COMPRESSION_RADIUS`, `GAS_RANDOMNESS`, `RIGID_SLIDE`) e em `particles.py` (materiais).
+Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIATION`, `RADIOGENIC_SCALE`, `FALL_HEAT`, `GAS_RANDOMNESS`, `RIGID_SLIDE`) e em `particles.py` (materiais, incluindo calor radioativo e efeito da pressão de cada um).
 
 ## Testes
 

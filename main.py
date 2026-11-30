@@ -33,11 +33,14 @@ HELP = ("Esq: usar  Dir: apagar  Roda: pincel  Shift: 5x calor  "
 
 
 def material_colors(world: World) -> np.ndarray:
-    """Cor de cada material/estado; sólidos quentes brilham em vermelho."""
+    """Cor de cada material/estado; sólidos quentes ganham um leve tom avermelhado.
+
+    O brilho é limitado para que um sólido quente nunca pareça lava.
+    """
     rgb = COLOR[world.cells, world.state].astype(np.float32)
-    glow = np.clip((world.temp - 800) / 1000.0, 0, 1)[..., None]
+    glow = np.clip((world.temp - 1000) / 2000.0, 0, 0.35)[..., None]
     glow = np.where((world.state == SOLID)[..., None], glow, 0)
-    rgb = rgb * (1 - glow) + np.array([255, 90, 30], dtype=np.float32) * glow
+    rgb = rgb * (1 - glow) + np.array([200, 60, 40], dtype=np.float32) * glow
     rgb[world.cells == EMPTY] = SPACE_COLOR
     return rgb.astype(np.uint8)
 

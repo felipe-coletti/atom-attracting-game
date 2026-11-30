@@ -73,7 +73,7 @@ def _gas(name, color, density):
 
 # Vidro aqui é sílica fundida: mesma fusão e ebulição da areia (quartzo).
 _SILICA = dict(melt=1986, boil=2503, latent_fusion=380.0, latent_vapor=8000.0,
-               pressure_melt=0.015, pressure_boil=0.015, radiogenic=1.2)
+               pressure_melt=0.015, pressure_boil=0.015, radiogenic=1.9)
 
 MATERIALS: dict[int, Material] = {
     SAND: Material(
@@ -93,14 +93,14 @@ MATERIALS: dict[int, Material] = {
     ),
     STONE: Material(
         "Pedra", melt=1473, boil=2773, latent_fusion=1100.0, latent_vapor=8000.0,
-        pressure_melt=0.015, pressure_boil=0.015, radiogenic=2.0,  # urânio, tório, potássio
-        solid=Phase("Pedra", (120, 120, 130), 3.0, 0.6, 2.4, 0.12),
-        liquid=Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.1),
+        pressure_melt=0.015, pressure_boil=0.015, radiogenic=3.2,  # urânio, tório, potássio
+        solid=Phase("Pedra", (120, 120, 130), 3.0, 0.6, 2.4, 0.05),
+        liquid=Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.05),
         gas=_gas("Vapor de rocha", (180, 140, 130), 0.25),
     ),
     IRON: Material(
         "Ferro", melt=1811, boil=3134, latent_fusion=1930.0, latent_vapor=12000.0,
-        pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.2,
+        pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.3,
         solid=Phase("Ferro", (170, 175, 185), 7.8, 0.5, 3.5, 0.2),
         liquid=Phase("Ferro derretido", (255, 170, 60), 7.0, 1.0, 3.0, 0.15),
         gas=_gas("Vapor de ferro", (210, 200, 190), 0.4),
