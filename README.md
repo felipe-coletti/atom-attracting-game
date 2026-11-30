@@ -91,3 +91,11 @@ Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIA
 ```bash
 python -m pytest tests
 ```
+
+## Capturas de tela
+
+As imagens acima são geradas por um script, sem abrir janela:
+
+```bash
+python scripts/screenshot.py
+```

@@ -9,7 +9,7 @@ from simulation import World
 
 GRID_W, GRID_H = 200, 150
 CELL = 4
-HUD_H = 30
+HUD_H = 46
 FPS = 60
 HEAT_RATE = 40          # kelvin por frame com a ferramenta de esquentar/esfriar
 SPACE_STEP = 10         # kelvin por toque em [ ou ]
@@ -71,6 +71,30 @@ def describe_cell(world: World, gx: int, gy: int) -> str:
             f"fusão {world.melt[gx, gy]:.0f} K, profundidade {world.depth[gx, gy]})")
 
 
+def draw(screen, font, grid_surface, world: World, tool: int, radius: int,
+         mouse: tuple[int, int], temp_view: bool, paused: bool, fps: float):
+    """Desenha a grade, o pincel e a barra inferior."""
+    mx, my = mouse
+    gx, gy = mx // CELL, my // CELL
+    rgb = temperature_colors(world) if temp_view else material_colors(world)
+    pygame.surfarray.blit_array(grid_surface, rgb)
+    screen.fill((30, 30, 40))
+    screen.blit(pygame.transform.scale(grid_surface, (GRID_W * CELL, GRID_H * CELL)), (0, 0))
+    pygame.draw.circle(screen, (200, 200, 200), (mx, my), max(1, radius * CELL), 1)
+
+    tools_txt = "  ".join(f">{label}<" if i == tool else label
+                          for i, (_, label, *_r) in enumerate(TOOLS))
+    info = f"espaço: {world.space_temp:.0f} K   {world.count()} partículas  {fps:.0f} fps"
+    if 0 <= gx < GRID_W and 0 <= gy < GRID_H:
+        info = f"{describe_cell(world, gx, gy)}   {info}"
+    if paused:
+        info += "   PAUSADO"
+    y0 = GRID_H * CELL
+    screen.blit(font.render(tools_txt, True, (230, 230, 230)), (6, y0 + 3))
+    screen.blit(font.render(info, True, (190, 190, 200)), (6, y0 + 17))
+    screen.blit(font.render(HELP, True, (130, 130, 145)), (6, y0 + 31))
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((GRID_W * CELL, GRID_H * CELL + HUD_H))
@@ -129,25 +153,8 @@ def main():
         if not paused:
             world.step()
 
-        # ---- desenho ----
-        rgb = temperature_colors(world) if temp_view else material_colors(world)
-        pygame.surfarray.blit_array(grid_surface, rgb)
-        screen.fill((30, 30, 40))
-        screen.blit(pygame.transform.scale(grid_surface, (GRID_W * CELL, GRID_H * CELL)), (0, 0))
-        pygame.draw.circle(screen, (200, 200, 200), (mx, my), max(1, radius * CELL), 1)
-
-        tools_txt = "  ".join(f">{label}<" if i == tool else label
-                              for i, (_, label, *_r) in enumerate(TOOLS))
-        info = (f"espaço: {world.space_temp:.0f} K   {world.count()} partículas  "
-                f"{clock.get_fps():.0f} fps")
-        if inside:
-            info = f"{describe_cell(world, gx, gy)}   {info}"
-        if paused:
-            info += "   PAUSADO"
-        y0 = GRID_H * CELL
-        screen.blit(font.render(tools_txt, True, (230, 230, 230)), (6, y0 + 2))
-        screen.blit(font.render(f"{info}   |   {HELP}", True, (150, 150, 160)), (6, y0 + 16))
-
+        draw(screen, font, grid_surface, world, tool, radius, (mx, my),
+             temp_view, paused, clock.get_fps())
         pygame.display.flip()
         clock.tick(FPS)
 

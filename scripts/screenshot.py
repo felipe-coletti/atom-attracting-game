@@ -1,7 +1,7 @@
 """Gera um planeta em equilíbrio e salva capturas da tela do jogo.
 
 Uso: python scripts/screenshot.py [pasta] [ticks] [semente]
-Padrão: docs 1500 1 (gera docs/planet.png e docs/planet-temperature.png).
+Padrão: screenshots 1500 1 (gera screenshots/planet.png e screenshots/planet-temperature.png).
 """
 import os
 import sys
@@ -17,7 +17,7 @@ import main  # noqa: E402
 from particles import IRON, LIQUID, SAND, STONE, WATER  # noqa: E402
 from simulation import World  # noqa: E402
 
-args = sys.argv[1:] + ["docs", "1500", "1"][len(sys.argv) - 1:]
+args = sys.argv[1:] + ["screenshots", "1500", "1"][len(sys.argv) - 1:]
 out, ticks, seed = args[0], int(args[1]), int(args[2])
 CX, CY = main.GRID_W // 2, main.GRID_H // 2
 # Camadas (material, raio externo em células, densidade do pincel).
