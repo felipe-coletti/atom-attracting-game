@@ -3,7 +3,7 @@ import numpy as np
 import pygame
 
 from particles import (
-    AMBIENT_TEMP, COLOR, EMPTY, GLASS, IRON, MATERIALS, SAND, SOLID, STATE_NAMES, STONE, WATER,
+    COLOR, EMPTY, GLASS, IRON, MATERIALS, ROOM_TEMP, SAND, SOLID, STATE_NAMES, STONE, WATER,
 )
 from simulation import World
 
@@ -11,30 +11,31 @@ GRID_W, GRID_H = 200, 150
 CELL = 4
 HUD_H = 30
 FPS = 60
-HEAT_RATE = 40          # graus por frame com a ferramenta de esquentar/esfriar
+HEAT_RATE = 40          # kelvin por frame com a ferramenta de esquentar/esfriar
+SPACE_STEP = 10         # kelvin por toque em [ ou ]
 SPACE_COLOR = (15, 15, 25)
 
-# (tecla, rótulo, material ou ação, temperatura inicial)
+# (tecla, rótulo, material ou ação, temperatura inicial em K)
 TOOLS = [
-    (pygame.K_1, "1 Areia", SAND, AMBIENT_TEMP),
-    (pygame.K_2, "2 Água", WATER, AMBIENT_TEMP),
-    (pygame.K_3, "3 Gelo", WATER, -30),
-    (pygame.K_4, "4 Pedra", STONE, AMBIENT_TEMP),
-    (pygame.K_5, "5 Lava", STONE, 1500),
-    (pygame.K_6, "6 Ferro", IRON, AMBIENT_TEMP),
-    (pygame.K_7, "7 Vidro", GLASS, AMBIENT_TEMP),
+    (pygame.K_1, "1 Areia", SAND, ROOM_TEMP),
+    (pygame.K_2, "2 Água", WATER, ROOM_TEMP),
+    (pygame.K_3, "3 Gelo", WATER, 243),
+    (pygame.K_4, "4 Pedra", STONE, ROOM_TEMP),
+    (pygame.K_5, "5 Lava", STONE, 1600),
+    (pygame.K_6, "6 Ferro", IRON, ROOM_TEMP),
+    (pygame.K_7, "7 Vidro", GLASS, ROOM_TEMP),
     (pygame.K_8, "8 Esquentar", "heat", None),
     (pygame.K_9, "9 Esfriar", "cool", None),
 ]
 
 HELP = ("Esq: usar  Dir: apagar  Roda: pincel  Shift: 5x calor  "
-        "T: temperatura  Espaço: pausar  C: limpar")
+        "[ ]: temp. do espaço  T: temperatura  Espaço: pausar  C: limpar")
 
 
 def material_colors(world: World) -> np.ndarray:
     """Cor de cada material/estado; sólidos quentes brilham em vermelho."""
     rgb = COLOR[world.cells, world.state].astype(np.float32)
-    glow = np.clip((world.temp - 500) / 1000.0, 0, 1)[..., None]
+    glow = np.clip((world.temp - 800) / 1000.0, 0, 1)[..., None]
     glow = np.where((world.state == SOLID)[..., None], glow, 0)
     rgb = rgb * (1 - glow) + np.array([255, 90, 30], dtype=np.float32) * glow
     rgb[world.cells == EMPTY] = SPACE_COLOR
@@ -42,11 +43,11 @@ def material_colors(world: World) -> np.ndarray:
 
 
 def temperature_colors(world: World) -> np.ndarray:
-    """Azul (frio) -> cinza (20 °C) -> vermelho -> amarelo -> branco (muito quente)."""
+    """Azul (frio) -> cinza (~290 K) -> vermelho -> amarelo -> branco (muito quente)."""
     t = world.temp.astype(np.float32)
-    hot = np.clip((t - 20) / 1500, 0, 1)
-    very_hot = np.clip((t - 1500) / 1500, 0, 1)
-    cold = np.clip((20 - t) / 100, 0, 1)
+    hot = np.clip((t - 293) / 1500, 0, 1)
+    very_hot = np.clip((t - 1800) / 1500, 0, 1)
+    cold = np.clip((293 - t) / 200, 0, 1)
     rgb = np.empty(t.shape + (3,), dtype=np.float32)
     rgb[..., 0] = 70 + 185 * hot
     rgb[..., 1] = 70 + 185 * np.clip(hot * 2 - 1, 0, 1) + 60 * cold
@@ -61,7 +62,8 @@ def describe_cell(world: World, gx: int, gy: int) -> str:
         return "vácuo"
     m = MATERIALS[material]
     state = int(world.state[gx, gy])
-    return f"{m.phase(state).name} ({STATE_NAMES[state]}, {int(world.temp[gx, gy])} °C)"
+    t = float(world.temp[gx, gy])
+    return f"{m.phase(state).name} ({STATE_NAMES[state]}, {t:.0f} K = {t - 273.15:.0f} °C)"
 
 
 def main():
@@ -91,7 +93,11 @@ def main():
                 elif event.key == pygame.K_t:
                     temp_view = not temp_view
                 elif event.key == pygame.K_c:
-                    world = World(GRID_W, GRID_H)
+                    world = World(GRID_W, GRID_H, space_temp=world.space_temp)
+                elif event.key == pygame.K_LEFTBRACKET:
+                    world.space_temp = max(0.0, world.space_temp - SPACE_STEP)
+                elif event.key == pygame.K_RIGHTBRACKET:
+                    world.space_temp = min(1000.0, world.space_temp + SPACE_STEP)
                 for i, (key, *_rest) in enumerate(TOOLS):
                     if event.key == key:
                         tool = i
@@ -127,7 +133,8 @@ def main():
 
         tools_txt = "  ".join(f">{label}<" if i == tool else label
                               for i, (_, label, *_r) in enumerate(TOOLS))
-        info = f"{world.count()} partículas  {clock.get_fps():.0f} fps"
+        info = (f"espaço: {world.space_temp:.0f} K   {world.count()} partículas  "
+                f"{clock.get_fps():.0f} fps")
         if inside:
             info = f"{describe_cell(world, gx, gy)}   {info}"
         if paused:

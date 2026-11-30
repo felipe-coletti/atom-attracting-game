@@ -6,8 +6,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import simulation  # noqa: E402
 from particles import (  # noqa: E402
-    AMBIENT_TEMP, DENSITY, EMPTY, GAS, GLASS, IRON, LIQUID, SAND, SOLID, STONE, WATER,
+    DENSITY, EMPTY, GAS, GLASS, IRON, LIQUID, ROOM_TEMP, SAND, SOLID, STONE, WATER,
+    energy_for, temperature_from_energy,
 )
 from simulation import GravityField, World, pairwise_force  # noqa: E402
 
@@ -36,7 +38,7 @@ def test_fft_field_matches_direct_sum():
     grid = np.zeros((w, h))
     for (x, y), m in zip(pts, masses):
         grid[x, y] = m
-    fx, fy, _ = GravityField(w, h).compute(grid)
+    fx, fy, _, _ = GravityField(w, h).compute(grid)
     for i, (x, y) in enumerate(pts):
         ex, ey = pairwise_force(i, pts, masses)
         assert abs(fx[x, y] - ex) < 1e-9 and abs(fy[x, y] - ey) < 1e-9
@@ -47,7 +49,7 @@ def test_potential_is_deepest_at_the_center_of_a_blob():
     w.paint(20, 20, SAND, radius=6)
     mass = DENSITY[w.cells, w.state]
     mass[w.cells == EMPTY] = 0
-    _, _, pot = w.gravity.compute(mass)
+    _, _, pot, _ = w.gravity.compute(mass)
     assert pot[20, 20] < pot[26, 20] < pot[35, 20]
 
 
@@ -72,62 +74,118 @@ def test_particles_are_conserved():
     assert w.count() == before
 
 
-# ---- temperatura ----------------------------------------------------------
+# ---- calor ---------------------------------------------------------------
 
-def test_heat_diffuses_between_neighbours():
+def _no_external_heat(monkeypatch):
+    monkeypatch.setattr(simulation, "COMPRESSION_HEAT", 0.0)
+    monkeypatch.setattr(simulation, "RADIATION", 0.0)
+
+
+def test_energy_and_temperature_round_trip():
+    for material, temp in [(WATER, 250), (WATER, 300), (WATER, 450), (STONE, 1600), (IRON, 900)]:
+        e = energy_for(material, temp)
+        t = temperature_from_energy(np.array([material]), np.array([e]))[0]
+        assert abs(t - temp) < 1e-9
+
+
+def test_heat_diffuses_between_neighbours(monkeypatch):
+    _no_external_heat(monkeypatch)
     w = World(20, 20, seed=3)
     w.paint(10, 10, STONE, radius=4, temp=500)
-    w.temp[10, 10] = 1000
+    w.paint(10, 10, STONE)  # já ocupado: não muda nada
+    w.heat(10, 10, 500)     # centro a 1000 K
     for _ in range(30):
-        w.diffuse_heat()
+        w.exchange_heat()
     assert w.temp[10, 10] < 900
     assert w.temp[11, 10] > 500
 
 
-def test_isolated_particle_radiates_to_ambient():
-    w = World(10, 10, seed=4)
-    w.paint(5, 5, STONE, temp=1000)
-    for _ in range(500):
-        w.diffuse_heat()
-    assert AMBIENT_TEMP < w.temp[5, 5] < 1000
-
-
-def test_vacuum_does_not_conduct():
+def test_vacuum_does_not_conduct(monkeypatch):
+    _no_external_heat(monkeypatch)
     w = World(10, 10, seed=5)
     w.paint(2, 5, STONE, temp=1000)
-    w.paint(4, 5, STONE, temp=AMBIENT_TEMP)
-    w.diffuse_heat()
-    assert w.temp[4, 5] == AMBIENT_TEMP
+    w.paint(4, 5, STONE, temp=ROOM_TEMP)
+    w.exchange_heat()
+    assert w.temp[4, 5] == ROOM_TEMP
+
+
+def test_radiation_goes_towards_space_temperature(monkeypatch):
+    monkeypatch.setattr(simulation, "COMPRESSION_HEAT", 0.0)
+    hot = World(10, 10, seed=4, space_temp=3)
+    hot.paint(5, 5, STONE, temp=1000)
+    cold = World(10, 10, seed=4, space_temp=600)
+    cold.paint(5, 5, STONE, temp=ROOM_TEMP)
+    for _ in range(50):
+        hot.exchange_heat()
+        cold.exchange_heat()
+    assert 3 < hot.temp[5, 5] < 1000
+    assert ROOM_TEMP < cold.temp[5, 5] < 600
+
+
+def test_compression_heats_the_inside_of_big_bodies(monkeypatch):
+    monkeypatch.setattr(simulation, "RADIATION", 0.0)
+    w = World(60, 60, seed=6)
+    w.paint(30, 30, STONE, radius=15)
+    w.paint(5, 5, STONE)  # grão isolado
+    for _ in range(20):
+        w._compute_fields()
+        w.exchange_heat()
+    assert w.temp[30, 30] > w.temp[44, 30] > w.temp[5, 5]
+
+
+def test_space_temperature_is_adjustable():
+    assert World(5, 5, space_temp=123).space_temp == 123
 
 
 # ---- estados --------------------------------------------------------------
 
-def test_states_follow_temperature():
+def test_states_follow_temperature_in_kelvin():
     w = World(10, 10, seed=6)
-    w.paint(1, 1, WATER, temp=-10)
-    w.paint(3, 3, WATER, temp=50)
-    w.paint(5, 5, WATER, temp=150)
-    w.paint(7, 7, STONE, temp=1500)
+    w.paint(1, 1, WATER, temp=263)
+    w.paint(3, 3, WATER, temp=323)
+    w.paint(5, 5, WATER, temp=423)
+    w.paint(7, 7, STONE, temp=1600)
     assert w.state[1, 1] == SOLID
     assert w.state[3, 3] == LIQUID
     assert w.state[5, 5] == GAS
     assert w.state[7, 7] == LIQUID  # lava
 
 
-def test_molten_sand_cools_into_glass():
+def test_melting_absorbs_latent_heat(monkeypatch):
+    _no_external_heat(monkeypatch)
+    w = World(5, 5, seed=7)
+    w.paint(2, 2, WATER, temp=263)        # gelo
+    w.heat(2, 2, 10)                      # chega ao ponto de fusão
+    assert w.state[2, 2] == SOLID and w.temp[2, 2] == 273
+    w.heat(2, 2, 100)                     # 100 K × 1.9 = 190 J < 334 J de calor latente
+    assert w.state[2, 2] == SOLID and w.temp[2, 2] == 273
+    w.heat(2, 2, 100)                     # 380 J no total: derrete e sobram 46 J
+    assert w.state[2, 2] == LIQUID
+    assert abs(w.temp[2, 2] - (273 + 46 / 4.2)) < 1e-6
+
+
+def test_freezing_releases_latent_heat_before_solidifying(monkeypatch):
+    _no_external_heat(monkeypatch)
+    w = World(5, 5, seed=8)
+    w.paint(2, 2, WATER, temp=274)
+    w.heat(2, 2, -20)                     # perde 84 J: chega a 273 K mas segue líquida
+    assert w.state[2, 2] == LIQUID and w.temp[2, 2] == 273
+
+
+def test_molten_sand_cools_into_glass(monkeypatch):
+    _no_external_heat(monkeypatch)
     w = World(10, 10, seed=7)
-    w.paint(5, 5, SAND, temp=1800)
+    w.paint(5, 5, SAND, temp=2100)
     assert (w.cells[5, 5], w.state[5, 5]) == (SAND, LIQUID)
-    w.temp[5, 5] = 1000
-    w.update_states()
+    w.heat(5, 5, -1000)
     assert (w.cells[5, 5], w.state[5, 5]) == (GLASS, SOLID)
 
 
-def test_solid_sand_stays_sand():
+def test_solid_sand_stays_sand(monkeypatch):
+    _no_external_heat(monkeypatch)
     w = World(10, 10, seed=8)
-    w.paint(5, 5, SAND, temp=20)
-    w.temp[5, 5] = 1000
-    w.update_states()
+    w.paint(5, 5, SAND)
+    w.heat(5, 5, 1000)
     assert (w.cells[5, 5], w.state[5, 5]) == (SAND, SOLID)
 
 

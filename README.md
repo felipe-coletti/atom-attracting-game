@@ -1,7 +1,7 @@
 # atom-attracting-game
 It's like the Falling Sand Game, but the earth isn't flat.
 
-Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula atrai todas as outras**. Em vez de cair "para baixo", a matéria se junta em planetas redondos: o que é mais denso vai para o núcleo, e líquidos e gases formam oceanos e atmosferas. Todo material tem três estados (sólido, líquido e gasoso), definidos pela temperatura, e o calor se espalha entre partículas vizinhas.
+Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula atrai todas as outras**. Em vez de cair "para baixo", a matéria se junta em planetas redondos: o que é mais denso vai para o núcleo, e líquidos e gases formam oceanos e atmosferas. Todo material tem três estados (sólido, líquido e gasoso), com temperaturas em kelvin baseadas nos valores reais, calor latente e um balanço de calor que deixa planetas grandes com núcleo quente e superfície fria.
 
 ## Como rodar
 
@@ -16,6 +16,7 @@ python main.py
 |---|---|
 | `1` – `7` | Areia, Água, Gelo, Pedra, Lava, Ferro, Vidro |
 | `8` / `9` | Esquentar / esfriar partículas (`Shift` = 5x mais rápido) |
+| `[` / `]` | Diminui / aumenta a temperatura do espaço (10 K por toque) |
 | Botão esquerdo | Usa a ferramenta selecionada |
 | Botão direito | Apaga |
 | Roda do mouse | Tamanho do pincel |
@@ -23,19 +24,23 @@ python main.py
 | `Espaço` | Pausa |
 | `C` | Limpa a tela |
 
-A barra inferior mostra o material, o estado e a temperatura da célula sob o cursor.
+A barra inferior mostra o material, o estado e a temperatura (K e °C) da célula sob o cursor, e a temperatura do espaço.
 
 ## Materiais
 
+Todas as temperaturas estão em **kelvin** e seguem os valores reais.
+
 | Material | Fusão | Ebulição | Observações |
 |---|---|---|---|
-| Areia | 1700 °C | 2230 °C | Sólido em pó (escorrega). **Areia derretida que esfria vira vidro.** |
-| Água | 0 °C | 100 °C | O gelo é menos denso que a água e boia. |
-| Pedra | 1200 °C | 2500 °C | A pedra líquida é a lava. |
-| Ferro | 1538 °C | 2862 °C | Muito denso (vai para o núcleo) e bom condutor de calor. |
-| Vidro | 1400 °C | 2230 °C | |
+| Areia (quartzo) | 1986 K | 2503 K | Sólido em pó (escorrega). **Areia derretida que esfria vira vidro.** |
+| Água | 273 K | 373 K | O gelo é menos denso que a água e boia. |
+| Pedra (basalto) | 1473 K | 2773 K | A pedra líquida é a lava. |
+| Ferro | 1811 K | 3134 K | Muito denso (vai para o núcleo) e ótimo condutor de calor. |
+| Vidro (sílica) | 1986 K | 2503 K | |
 
-Sólidos rígidos só andam na direção da força. Sólidos em pó também escorregam pelas diagonais. Líquidos escorrem para os lados. Gases se agitam em direções aleatórias. O mais denso afunda no menos denso, trocando de lugar com ele.
+A capacidade térmica e o calor latente da água são os reais. Os das rochas e metais têm a ordem de grandeza real, mas o calor latente de vaporização deles foi reduzido para dar para fervê-los no jogo.
+
+Sólidos rígidos andam na direção da força e só às vezes tombam pelas diagonais. Sólidos em pó escorregam sempre. Líquidos escorrem para os lados. Gases se agitam em direções aleatórias. O mais denso afunda no menos denso, trocando de lugar com ele.
 
 ## Como funciona
 
@@ -52,17 +57,27 @@ Ou seja, a intensidade é `m_j / r^FALLOFF`, na direção de `j`. A massa é a d
 - `FALLOFF = 1` (padrão) é a gravidade de um mundo 2D. Aglomerados distantes viram planetas separados.
 - `FALLOFF = -1` reproduz a soma simples `Σ (p_j − p_i)` do primeiro protótipo. Ela puxa tudo para o centro de massa e forma um único planeta.
 
-Calcular par a par custaria O(n²). Como a soma é uma convolução da grade de massas com um núcleo fixo, ela é feita com **FFT**. O resultado é exatamente igual à soma direta (há um teste que confere isso). A FFT também dá o potencial gravitacional, usado para mover primeiro quem está mais "no fundo".
+Calcular par a par custaria O(n²). Como a soma é uma convolução da grade de massas com um núcleo fixo, ela é feita com **FFT**. O resultado é exatamente igual à soma direta (há um teste que confere isso). A FFT também dá o potencial gravitacional, usado para mover primeiro quem está mais "no fundo", e a massa em volta de cada célula, usada na compressão.
 
 A força define só a **direção**. A **velocidade** vem do material e do estado. Líquidos ficam mais fluidos quando esquentam e gases ficam mais agitados.
 
-### Temperatura
+### Calor
 
-- Cada partícula tem uma temperatura inteira.
-- **Difusão:** vizinhas trocam calor de acordo com a condutividade do material. O vácuo não conduz.
-- **Irradiação:** partículas expostas ao vácuo perdem calor lentamente, tendendo a 20 °C. Por isso a lava forma crosta e o vapor condensa.
+Cada célula guarda sua **energia térmica**. A temperatura e o estado saem dela:
 
-Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `RADIATION`, `GAS_RANDOMNESS`) e em `particles.py` (materiais).
+```
+sólido ── fusão (T parada, absorve L_f) ── líquido ── ebulição (T parada, absorve L_v) ── gás
+```
+
+- **Calor latente:** o gelo fica a 273 K enquanto derrete e só vira água depois de absorver todo o calor de fusão. O congelamento faz o caminho inverso. Por isso gelo e água, ou água e vapor, convivem.
+- **Capacidade térmica por material:** a água esquenta devagar e o ferro esquenta rápido.
+- **Difusão:** vizinhas trocam calor. O vácuo não conduz.
+- **Irradiação:** quem toca o vácuo troca calor com o espaço pela lei de Stefan–Boltzmann (∝ T⁴ − T_espaço⁴). Lava forma crosta rápido e gelo quase não perde calor.
+- **Compressão:** quem tem muita massa em volta (o interior dos planetas) é aquecido pela pressão.
+
+O resultado é que **planetas grandes ficam com núcleo quente e superfície fria**, e a água pode existir nos três estados ao mesmo tempo: vapor perto das rochas quentes, oceano líquido e gelo por cima. Planetas pequenos viram bolas de gelo. A temperatura do espaço começa em 3 K, como no espaço real, e pode ser ajustada com `[` e `]`.
+
+Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIATION`, `COMPRESSION_HEAT`, `COMPRESSION_RADIUS`, `GAS_RANDOMNESS`, `RIGID_SLIDE`) e em `particles.py` (materiais).
 
 ## Testes
 
