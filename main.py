@@ -2,44 +2,66 @@
 import numpy as np
 import pygame
 
-from particles import EMPTY, SAND, STONE, TYPES, WATER
+from particles import (
+    AMBIENT_TEMP, COLOR, EMPTY, GLASS, IRON, MATERIALS, SAND, SOLID, STATE_NAMES, STONE, WATER,
+)
 from simulation import World
 
 GRID_W, GRID_H = 200, 150
 CELL = 4
-HUD_H = 28
+HUD_H = 30
 FPS = 60
+HEAT_RATE = 40          # graus por frame com a ferramenta de esquentar/esfriar
+SPACE_COLOR = (15, 15, 25)
 
+# (tecla, rótulo, material ou ação, temperatura inicial)
 TOOLS = [
-    ("1", SAND, "Areia"),
-    ("2", WATER, "Água"),
-    ("3", STONE, "Pedra"),
-    ("4", "heat", "Esquentar"),
-    ("5", "cool", "Esfriar"),
+    (pygame.K_1, "1 Areia", SAND, AMBIENT_TEMP),
+    (pygame.K_2, "2 Água", WATER, AMBIENT_TEMP),
+    (pygame.K_3, "3 Gelo", WATER, -30),
+    (pygame.K_4, "4 Pedra", STONE, AMBIENT_TEMP),
+    (pygame.K_5, "5 Lava", STONE, 1500),
+    (pygame.K_6, "6 Ferro", IRON, AMBIENT_TEMP),
+    (pygame.K_7, "7 Vidro", GLASS, AMBIENT_TEMP),
+    (pygame.K_8, "8 Esquentar", "heat", None),
+    (pygame.K_9, "9 Esfriar", "cool", None),
 ]
 
-HELP = "Esq: usar  Dir: apagar  Roda: pincel  T: temperatura  Espaço: pausar  C: limpar"
+HELP = ("Esq: usar  Dir: apagar  Roda: pincel  Shift: 5x calor  "
+        "T: temperatura  Espaço: pausar  C: limpar")
 
 
-def build_palette() -> np.ndarray:
-    palette = np.zeros((256, 3), dtype=np.uint8)
-    palette[EMPTY] = (15, 15, 25)
-    for kind, pt in TYPES.items():
-        palette[kind] = pt.color
-    return palette
+def material_colors(world: World) -> np.ndarray:
+    """Cor de cada material/estado; sólidos quentes brilham em vermelho."""
+    rgb = COLOR[world.cells, world.state].astype(np.float32)
+    glow = np.clip((world.temp - 500) / 1000.0, 0, 1)[..., None]
+    glow = np.where((world.state == SOLID)[..., None], glow, 0)
+    rgb = rgb * (1 - glow) + np.array([255, 90, 30], dtype=np.float32) * glow
+    rgb[world.cells == EMPTY] = SPACE_COLOR
+    return rgb.astype(np.uint8)
 
 
 def temperature_colors(world: World) -> np.ndarray:
-    """Azul (frio) -> preto (20 °C) -> vermelho/amarelo (quente)."""
+    """Azul (frio) -> cinza (20 °C) -> vermelho -> amarelo -> branco (muito quente)."""
     t = world.temp.astype(np.float32)
-    rgb = np.zeros(t.shape + (3,), dtype=np.float32)
-    hot = np.clip((t - 20) / 300, 0, 1)
+    hot = np.clip((t - 20) / 1500, 0, 1)
+    very_hot = np.clip((t - 1500) / 1500, 0, 1)
     cold = np.clip((20 - t) / 100, 0, 1)
-    rgb[..., 0] = 60 + 195 * hot
-    rgb[..., 1] = 60 + 195 * np.clip(hot * 2 - 1, 0, 1) + 60 * cold
-    rgb[..., 2] = 60 + 195 * cold
-    rgb[world.cells == EMPTY] = (15, 15, 25)
-    return rgb.astype(np.uint8)
+    rgb = np.empty(t.shape + (3,), dtype=np.float32)
+    rgb[..., 0] = 70 + 185 * hot
+    rgb[..., 1] = 70 + 185 * np.clip(hot * 2 - 1, 0, 1) + 60 * cold
+    rgb[..., 2] = 70 + 185 * cold + 185 * very_hot - 70 * hot
+    rgb[world.cells == EMPTY] = SPACE_COLOR
+    return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
+def describe_cell(world: World, gx: int, gy: int) -> str:
+    material = int(world.cells[gx, gy])
+    if material == EMPTY:
+        return "vácuo"
+    m = MATERIALS[material]
+    state = int(world.state[gx, gy])
+    return f"{m.phase(state).name} ({STATE_NAMES[state]}, {int(world.temp[gx, gy])} °C)"
 
 
 def main():
@@ -50,7 +72,6 @@ def main():
     clock = pygame.time.Clock()
 
     world = World(GRID_W, GRID_H)
-    palette = build_palette()
     grid_surface = pygame.Surface((GRID_W, GRID_H))
     tool = 0
     radius = 3
@@ -71,23 +92,26 @@ def main():
                     temp_view = not temp_view
                 elif event.key == pygame.K_c:
                     world = World(GRID_W, GRID_H)
-                elif pygame.K_1 <= event.key <= pygame.K_5:
-                    tool = event.key - pygame.K_1
+                for i, (key, *_rest) in enumerate(TOOLS):
+                    if event.key == key:
+                        tool = i
             elif event.type == pygame.MOUSEWHEEL:
                 radius = max(0, min(radius + event.y, 20))
 
         buttons = pygame.mouse.get_pressed()
         mx, my = pygame.mouse.get_pos()
         gx, gy = mx // CELL, my // CELL
-        if 0 <= gx < GRID_W and 0 <= gy < GRID_H:
+        inside = 0 <= gx < GRID_W and 0 <= gy < GRID_H
+        if inside:
+            _, _, action, temp = TOOLS[tool]
             if buttons[0]:
-                action = TOOLS[tool][1]
+                rate = HEAT_RATE * (5 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 1)
                 if action == "heat":
-                    world.heat(gx, gy, 10, radius)
+                    world.heat(gx, gy, rate, radius)
                 elif action == "cool":
-                    world.heat(gx, gy, -10, radius)
+                    world.heat(gx, gy, -rate, radius)
                 else:
-                    world.paint(gx, gy, action, radius, density=0.5)
+                    world.paint(gx, gy, action, radius, density=0.5, temp=temp)
             elif buttons[2]:
                 world.erase(gx, gy, radius)
 
@@ -95,24 +119,22 @@ def main():
             world.step()
 
         # ---- desenho ----
-        rgb = temperature_colors(world) if temp_view else palette[world.cells]
+        rgb = temperature_colors(world) if temp_view else material_colors(world)
         pygame.surfarray.blit_array(grid_surface, rgb)
         screen.fill((30, 30, 40))
         screen.blit(pygame.transform.scale(grid_surface, (GRID_W * CELL, GRID_H * CELL)), (0, 0))
-
-        if world.center is not None:
-            c = (int(world.center[0] * CELL), int(world.center[1] * CELL))
-            pygame.draw.circle(screen, (255, 80, 80), c, 3, 1)
         pygame.draw.circle(screen, (200, 200, 200), (mx, my), max(1, radius * CELL), 1)
 
-        tools_txt = "  ".join(
-            f"[{k}] {name}" if i != tool else f">{k} {name}<" for i, (k, _, name) in enumerate(TOOLS)
-        )
-        status = f"{tools_txt}   partículas: {world.count()}   {clock.get_fps():.0f} fps"
+        tools_txt = "  ".join(f">{label}<" if i == tool else label
+                              for i, (_, label, *_r) in enumerate(TOOLS))
+        info = f"{world.count()} partículas  {clock.get_fps():.0f} fps"
+        if inside:
+            info = f"{describe_cell(world, gx, gy)}   {info}"
         if paused:
-            status += "   PAUSADO"
-        screen.blit(font.render(status, True, (230, 230, 230)), (6, GRID_H * CELL + 2))
-        screen.blit(font.render(HELP, True, (150, 150, 160)), (6, GRID_H * CELL + 15))
+            info += "   PAUSADO"
+        y0 = GRID_H * CELL
+        screen.blit(font.render(tools_txt, True, (230, 230, 230)), (6, y0 + 2))
+        screen.blit(font.render(f"{info}   |   {HELP}", True, (150, 150, 160)), (6, y0 + 16))
 
         pygame.display.flip()
         clock.tick(FPS)
