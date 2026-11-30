@@ -2,6 +2,12 @@
 
 Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula atrai todas as outras**. Em vez de cair "para baixo", a matéria se junta em planetas redondos: o que é mais denso vai para o núcleo, e líquidos e gases formam oceanos e atmosferas. Todo material tem três estados (sólido, líquido e gasoso), com temperaturas em kelvin baseadas nos valores reais, calor latente e um balanço de calor que deixa planetas grandes com núcleo quente e superfície fria.
 
+| Materiais | Temperatura (`T`) |
+| --------- | ----------------- |
+| ![Planeta com núcleo de ferro, anel de lava, camada de areia e oceano com gelo e vapor](screenshots/planet.png) | ![O mesmo planeta na visão de temperatura: interior a milhares de kelvin e superfície fria](screenshots/planet-temperature.png) |
+
+Um planeta quente: núcleo de ferro sólido no centro (a pressão sobe o ponto de fusão) e derretido na borda, anel de lava, camada de areia esfriando em direção à superfície e um oceano com água nos três estados: gelo e vapor na superfície gelada, líquida por baixo.
+
 ## Como rodar
 
 ```bash
