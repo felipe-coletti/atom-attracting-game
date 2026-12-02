@@ -43,7 +43,9 @@ def test_fft_field_matches_direct_sum():
     fx, fy, _ = GravityField(w, h).compute(grid)
     for i, (x, y) in enumerate(pts):
         ex, ey = pairwise_force(i, pts, masses)
-        assert abs(fx[x, y] - ex) < 1e-9 and abs(fy[x, y] - ey) < 1e-9
+        # A FFT roda em precisão simples (float32): erro relativo ~1e-6.
+        scale = max(1.0, abs(ex), abs(ey))
+        assert abs(fx[x, y] - ex) < 1e-5 * scale and abs(fy[x, y] - ey) < 1e-5 * scale
 
 
 def test_potential_is_deepest_at_the_center_of_a_blob():

@@ -222,12 +222,14 @@ def _thresholds(mat, melt=None, boil=None):
 def temperature_from_energy(mat, energy, melt=None, boil=None):
     """Temperatura (K) de cada célula a partir da energia; vetorizado."""
     tm, tb, ems, eme, ebs, ebe = _thresholds(mat, melt, boil)
-    return np.select(
-        [energy < ems, energy < eme, energy < ebs, energy < ebe],
-        [energy / HEAT_CAPACITY[mat, SOLID], tm,
-         tm + (energy - eme) / HEAT_CAPACITY[mat, LIQUID], tb],
-        tb + (energy - ebe) / HEAT_CAPACITY[mat, GAS],
-    )
+    cl = HEAT_CAPACITY[mat, LIQUID]
+    # Soma de trechos, sem ramificações (mais rápido que np.select):
+    #   sólido até a fusão + líquido até a ebulição + gás acima dela.
+    # Nos patamares de fusão e ebulição os trechos ficam parados.
+    solid = np.minimum(energy / HEAT_CAPACITY[mat, SOLID], tm)
+    liquid = np.clip(energy - eme, 0.0, ebs - eme) / cl
+    gas = np.maximum(energy - ebe, 0.0) / HEAT_CAPACITY[mat, GAS]
+    return solid + liquid + gas
 
 
 def state_from_energy(mat, energy, previous, melt=None, boil=None):
@@ -244,20 +246,3 @@ def state_from_energy(mat, energy, previous, melt=None, boil=None):
     new = np.where(melting, np.where(previous == SOLID, SOLID, LIQUID), new)
     new = np.where(boiling, np.where(previous == GAS, GAS, LIQUID), new)
     return new.astype(np.uint8)
-
-
-def speed_for(material: int, state: int, temp: float) -> float:
-    """Velocidade (células/tick) conforme material, estado e temperatura.
-
-    Sólidos andam na velocidade base. Líquidos ficam mais fluidos ao esquentar
-    (de 1x na fusão até 2x na ebulição) e gases ficam mais agitados (+1x a
-    cada 500 K acima da ebulição, até 3x).
-    """
-    m = MATERIALS[material]
-    base = m.phase(state).speed
-    if state == LIQUID:
-        frac = (temp - m.melt) / max(1, m.boil - m.melt)
-        return base * (1.0 + min(max(frac, 0.0), 1.0))
-    if state == GAS:
-        return base * min(3.0, 1.0 + max(temp - m.boil, 0) / 500.0)
-    return base

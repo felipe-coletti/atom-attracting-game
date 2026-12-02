@@ -39,17 +39,23 @@ HELP = ("Esq: usar  Dir: apagar  Roda: tamanho  Cima/Baixo: temp. (Shift 10x)  R
         "[ ]: espaço  T: visão  Espaço: pausa  C: limpa")
 
 
+# Paleta indexada por material * 3 + estado; o vácuo (material 0) tem a cor do espaço.
+PALETTE = COLOR.reshape(-1, 3).copy()
+PALETTE[EMPTY * 3:EMPTY * 3 + 3] = SPACE_COLOR
+GLOW_COLOR = np.array([200, 60, 40], dtype=np.float32)
+
+
 def material_colors(world: World) -> np.ndarray:
     """Cor de cada material/estado; sólidos quentes ganham um leve tom avermelhado.
 
     O brilho é limitado para que um sólido quente nunca pareça lava.
     """
-    rgb = COLOR[world.cells, world.state].astype(np.float32)
-    glow = np.clip((world.temp - 1000) / 2000.0, 0, 0.35)[..., None]
-    glow = np.where((world.state == SOLID)[..., None], glow, 0)
-    rgb = rgb * (1 - glow) + np.array([200, 60, 40], dtype=np.float32) * glow
-    rgb[world.cells == EMPTY] = SPACE_COLOR
-    return rgb.astype(np.uint8)
+    rgb = PALETTE[world.cells.astype(np.intp) * 3 + world.state]
+    hot = (world.temp > 1000) & (world.state == SOLID)
+    if hot.any():  # só faz a conta do brilho onde há sólido quente
+        glow = np.minimum((world.temp[hot] - 1000) / 2000.0, 0.35)[:, None].astype(np.float32)
+        rgb[hot] = rgb[hot] * (1 - glow) + GLOW_COLOR * glow
+    return rgb
 
 
 def temperature_colors(world: World) -> np.ndarray:
@@ -102,8 +108,11 @@ def draw(screen, font, grid_surface, world: World, tool: int, radius: int,
     gx, gy = mx // CELL, my // CELL
     rgb = temperature_colors(world) if temp_view else material_colors(world)
     pygame.surfarray.blit_array(grid_surface, rgb)
-    screen.fill((30, 30, 40))
-    screen.blit(pygame.transform.scale(grid_surface, (GRID_W * CELL, GRID_H * CELL)), (0, 0))
+    # Escala direto para a tela (sem criar uma superfície nova a cada frame)
+    # e só limpa a área da barra; a grade cobre o resto.
+    pygame.transform.scale(grid_surface, (GRID_W * CELL, GRID_H * CELL),
+                           screen.subsurface((0, 0, GRID_W * CELL, GRID_H * CELL)))
+    screen.fill((30, 30, 40), (0, GRID_H * CELL, GRID_W * CELL, HUD_H))
     pygame.draw.circle(screen, (200, 200, 200), (mx, my), max(1, radius * CELL), 1)
 
     tools_txt = tools_line(tool, paint_temp)

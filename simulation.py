@@ -37,12 +37,13 @@ quente pode continuar sólido, como o núcleo interno da Terra.
 """
 import math
 import random
+from array import array
 
 import numpy as np
 
 from particles import (
     BOIL, DENSITY, DIFFUSIVITY, EMPTY, FREEZES_INTO, GAS, HEAT_CAPACITY, LIQUID, MATERIALS, QUENCH_INTO,
-    MELT, PRESSURE_BOIL, PRESSURE_MELT, RADIOGENIC, ROOM_TEMP, SOLID, energy_for, speed_for,
+    MELT, PRESSURE_BOIL, PRESSURE_MELT, RADIOGENIC, ROOM_TEMP, SOLID, energy_for,
     state_for, state_from_energy, temperature_from_energy,
 )
 
@@ -62,9 +63,35 @@ DIRECTIONS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -
 EIGHTH = math.pi / 4
 # Maior ângulo entre a gravidade e uma direção que a partícula pode tentar:
 # a direção escolhida fica a até 45° da força; sólidos tentam até ±45° a mais
-# (diagonais) e líquidos até ±90° (escorrer para o lado). Guardado como cosseno.
-MAX_ANGLE_COS = {SOLID: math.cos(math.radians(90)) - 1e-9,
-                 LIQUID: math.cos(math.radians(135)) - 1e-9}
+# (diagonais) e líquidos até ±90° (escorrer para o lado). Em oitavos de volta.
+MAX_ANGLE_EIGHTHS = {SOLID: 2.0 + 1e-9, LIQUID: 3.0 + 1e-9}
+
+
+# ---- tabelas para o laço de movimento --------------------------------------
+# Listas Python indexadas por material (ou material * 3 + estado): bem mais
+# rápidas que acessar arrays NumPy elemento a elemento dentro de um laço.
+WALL = 255  # material fictício da borda da grade: nunca vazio, nunca mais leve
+_DENS_TAB = [-1.0] * (256 * 3)
+_SPEED_TAB = [0.0] * (256 * 3)
+_POWDER = [False] * 256
+_MELT_L = [0.0] * 256
+_BOIL_L = [0.0] * 256
+for _id, _m in MATERIALS.items():
+    _POWDER[_id], _MELT_L[_id], _BOIL_L[_id] = _m.powder, float(_m.melt), float(_m.boil)
+    for _s in (SOLID, LIQUID, GAS):
+        _DENS_TAB[_id * 3 + _s] = float(DENSITY[_id, _s])
+        _SPEED_TAB[_id * 3 + _s] = _m.phase(_s).speed
+for _s in (SOLID, LIQUID, GAS):
+    _DENS_TAB[WALL * 3 + _s] = math.inf
+
+# Direções que uma partícula tenta, em ordem, dada a direção d da gravidade e
+# o lado sorteado: rígidos só tentam d; quem escorrega tenta também as
+# diagonais (d ± 1); fluidos tentam ainda os lados (d ± 2).
+# Indexadas por [lado][d], com lado False (-1) ou True (+1).
+_RIGID_CANDS = [(d,) for d in range(8)]
+_SLIDE_CANDS = [[(d, (d + s) & 7, (d - s) & 7) for d in range(8)] for s in (-1, 1)]
+_FLUID_CANDS = [[(d, (d + s) & 7, (d - s) & 7, (d + 2 * s) & 7, (d - 2 * s) & 7)
+                 for d in range(8)] for s in (-1, 1)]
 
 
 def pairwise_force(i, positions, masses=None, falloff=FALLOFF):
@@ -84,19 +111,6 @@ def pairwise_force(i, positions, masses=None, falloff=FALLOFF):
     return fx, fy
 
 
-def direction_index(fx: float, fy: float, rng: random.Random) -> int:
-    """Converte a força numa das 8 direções da grade.
-
-    Sorteia entre as duas direções vizinhas ao ângulo real, com peso
-    proporcional à proximidade. Assim, na média, a partícula segue a direção
-    exata e os aglomerados ficam redondos em vez de octogonais.
-    """
-    a = math.atan2(fy, fx) / EIGHTH
-    lo = math.floor(a)
-    idx = lo + 1 if rng.random() < a - lo else lo
-    return idx % 8
-
-
 class GravityField:
     """Campo gravitacional e potencial da grade inteira via FFT."""
 
@@ -114,12 +128,14 @@ class GravityField:
         phi[0, 0] = 0.0
         # Campo em p = soma_q m_q (q - p) w(q - p) = -(m * K)(p), com K(d) = d w(d).
         # x e y vão juntos num núcleo complexo (x + iy): uma FFT inversa em vez de duas.
-        self.kfield = np.fft.fft2(-(ox + 1j * oy) * w)
-        self.kphi = np.fft.rfft2(phi)
+        # Tudo em precisão simples: metade do tempo da FFT, e a precisão sobra
+        # (o campo só define direções; o potencial só ordena e aquece quedas).
+        self.kfield = np.fft.fft2(-(ox + 1j * oy) * w).astype(np.complex64)
+        self.kphi = np.fft.rfft2(phi).astype(np.complex64)
 
     def compute(self, mass: np.ndarray):
         """Devolve (campo x, campo y, potencial)."""
-        m = np.fft.fft2(mass, s=self.shape)
+        m = np.fft.fft2(mass.astype(np.float32, copy=False), s=self.shape)
         crop = (slice(0, self.width), slice(0, self.height))
         field = np.fft.ifft2(m * self.kfield)[crop]
         # O espectro de um sinal real é simétrico: a metade dele basta para a rfft.
@@ -136,9 +152,14 @@ def depth_map(filled: np.ndarray) -> np.ndarray:
     """
     depth = np.zeros(filled.shape, dtype=np.int32)
     cur = filled.copy()
+    padded = np.ones((filled.shape[0] + 2, filled.shape[1] + 2), dtype=bool)
+    inner = padded[1:-1, 1:-1]
     while True:
-        p = np.pad(cur, 1, constant_values=True)
-        cur = cur & p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]
+        inner[...] = cur
+        cur &= padded[:-2, 1:-1]
+        cur &= padded[2:, 1:-1]
+        cur &= padded[1:-1, :-2]
+        cur &= padded[1:-1, 2:]
         if not cur.any():
             return depth
         depth += cur
@@ -188,6 +209,7 @@ class World:
     def erase(self, cx: int, cy: int, radius: int = 0):
         for x, y in self._brush(cx, cy, radius):
             self.cells[x, y] = EMPTY
+            self.state[x, y] = SOLID
             self.energy[x, y] = 0.0
             self.temp[x, y] = 0.0
 
@@ -217,6 +239,17 @@ class World:
         self.update_states()
         self.move()
 
+    def _box(self):
+        """Retângulo (com 1 célula de margem) que contém todas as partículas.
+
+        Pressão, calor e estados só fazem conta dentro dele: fora só há vácuo.
+        """
+        xs = np.flatnonzero(self.cells.any(axis=1))
+        if len(xs) == 0:
+            return None
+        ys = np.flatnonzero(self.cells.any(axis=0))
+        return (slice(max(xs[0] - 1, 0), xs[-1] + 2), slice(max(ys[0] - 1, 0), ys[-1] + 2))
+
     def _compute_fields(self):
         mass = DENSITY[self.cells, self.state]
         mass[self.cells == EMPTY] = 0.0
@@ -227,26 +260,39 @@ class World:
 
         Gases não fazem pressão: só sólidos e líquidos contam como camadas.
         """
-        filled = (self.cells != EMPTY) & (self.state != GAS)
-        self.depth = depth_map(filled)
-        c = self.cells
-        self.melt = MELT[c] * (1.0 + PRESSURE_MELT[c] * self.depth)
-        self.boil = BOIL[c] * (1.0 + PRESSURE_BOIL[c] * self.depth)
+        self.depth.fill(0)
+        box = self._box()
+        if box is None:
+            return
+        c = self.cells[box]
+        depth = depth_map((c != EMPTY) & (self.state[box] != GAS))
+        self.depth[box] = depth
+        self.melt[box] = MELT[c] * (1.0 + PRESSURE_MELT[c] * depth)
+        self.boil[box] = BOIL[c] * (1.0 + PRESSURE_BOIL[c] * depth)
 
-    def _temperature(self):
-        t = temperature_from_energy(self.cells, self.energy, self.melt, self.boil)
-        t[self.cells == EMPTY] = 0.0
-        return np.minimum(t, MAX_TEMP)
+    def _temperature(self, box=None):
+        """Temperatura de toda a grade (0 no vácuo), calculada só dentro do retângulo."""
+        t = np.zeros(self.cells.shape)
+        box = box or self._box()
+        if box is not None:
+            c = self.cells[box]
+            tb = temperature_from_energy(c, self.energy[box], self.melt[box], self.boil[box])
+            tb[c == EMPTY] = 0.0
+            t[box] = np.minimum(tb, MAX_TEMP)
+        return t
 
     def exchange_heat(self):
         """Difusão entre vizinhos, irradiação para o espaço e calor radioativo."""
-        occ = self.cells != EMPTY
-        if not occ.any():
+        box = self._box()
+        self.cooling.fill(0.0)
+        if box is None:
             return
-        t = self.temp = self._temperature()  # o movimento pode ter mudado a energia
-        cap = HEAT_CAPACITY[self.cells, self.state]
+        self.temp = self._temperature(box)  # o movimento pode ter mudado a energia
+        cells, state, t = self.cells[box], self.state[box], self.temp[box]
+        occ = cells != EMPTY
+        cap = HEAT_CAPACITY[cells, state]
         # "Condutância" de cada célula: fração da diferença trocada × capacidade térmica.
-        g = np.where(occ, DIFFUSIVITY[self.cells, self.state] * cap, 0.0)
+        g = np.where(occ, DIFFUSIVITY[cells, state] * cap, 0.0)
         delta = np.zeros_like(t)
         exposed = np.zeros_like(t)
         for axis in (0, 1):
@@ -269,14 +315,15 @@ class World:
         limit = 0.2 * cap * np.abs(t - ts)
         delta -= np.clip(rad, -limit, limit)
 
-        delta += RADIOGENIC_SCALE * RADIOGENIC[self.cells]
+        delta += RADIOGENIC_SCALE * RADIOGENIC[cells]
 
         delta[~occ] = 0.0
-        self.cooling = -delta
-        self.energy += delta
-        np.maximum(self.energy, 0.0, out=self.energy)
-        self.energy[~occ] = 0.0
-        self.temp = self._temperature()
+        self.cooling[box] = -delta
+        energy = self.energy[box]  # visão: as mudanças vão direto para self.energy
+        energy += delta
+        np.maximum(energy, 0.0, out=energy)
+        energy[~occ] = 0.0
+        self.temp = self._temperature(box)
 
     def update_states(self):
         """Atualiza o estado pela energia (com calor latente).
@@ -286,14 +333,19 @@ class World:
         esfriar rápido (perdendo mais de QUENCH_RATE J no tick, como ao tocar
         água, o vácuo ou a ferramenta de esfriar).
         """
-        occ = self.cells != EMPTY
-        new_state = state_from_energy(self.cells, self.energy, self.state, self.melt, self.boil)
-        freezing = occ & (self.state == LIQUID) & (new_state == SOLID)
-        quenched = self.cooling > QUENCH_RATE
-        self.cells[freezing] = np.where(quenched[freezing], QUENCH_INTO[self.cells[freezing]],
-                                        FREEZES_INTO[self.cells[freezing]])
-        self.state[occ] = new_state[occ]
-        self.state[~occ] = SOLID
+        box = self._box()
+        if box is None:
+            return
+        cells, state = self.cells[box], self.state[box]  # visões: alteram a grade
+        occ = cells != EMPTY
+        new_state = state_from_energy(cells, self.energy[box], state,
+                                      self.melt[box], self.boil[box])
+        freezing = occ & (state == LIQUID) & (new_state == SOLID)
+        if freezing.any():
+            quenched = self.cooling[box][freezing] > QUENCH_RATE
+            cells[freezing] = np.where(quenched, QUENCH_INTO[cells[freezing]],
+                                       FREEZES_INTO[cells[freezing]])
+        state[...] = np.where(occ, new_state, SOLID)
 
     def _refresh_thermal(self):
         self.update_pressure()
@@ -301,9 +353,24 @@ class World:
         self.temp = self._temperature()
 
     def move(self):
-        xs, ys = np.nonzero(self.cells)
-        n = len(xs)
-        if n < 2:
+        """Move as partículas, das mais fundas no poço gravitacional para as de cima.
+
+        O laço é a única parte da simulação feita partícula por partícula, em
+        Python puro. Para ele ser rápido:
+
+        - a grade ganha uma borda de "parede" (WALL) e é achatada: cada célula
+          é um índice inteiro, os vizinhos são somas de deslocamentos fixos e
+          não é preciso checar se saiu da grade;
+        - material e estado ficam em ``bytearray`` (acesso rápido e conversão
+          de volta para NumPy sem cópia);
+        - energia, temperatura e pontos de fusão/ebulição não são trocados a
+          cada passo: o laço só registra de onde veio cada célula (``src``) e
+          no fim os arrays são reordenados de uma vez com NumPy;
+        - direção da gravidade, velocidades e densidades vêm de tabelas
+          calculadas antes do laço.
+        """
+        cells = self.cells
+        if np.count_nonzero(cells) < 2:
             self.field = None
             return
         if self._fields is None:
@@ -311,113 +378,183 @@ class World:
         fx, fy, pot = self._fields
         self._pot = pot
         self.field = (fx, fy)
+        w, h = self.width, self.height
+        hp = h + 2
+        size = (w + 2) * hp
 
-        # Quem está no fundo do poço gravitacional se move primeiro, abrindo
-        # espaço para quem vem de cima (como o Falling Sand processa de baixo
-        # para cima).
+        cb = bytearray(np.pad(cells, 1, constant_values=WALL).tobytes())
+        sb = bytearray(np.pad(self.state, 1).tobytes())
+
+        # Direção da gravidade em cada célula, em oitavos de volta: entre as
+        # duas vizinhanças mais próximas do ângulo real, a partícula sorteia
+        # com peso pela proximidade. Assim, na média, ela segue a direção exata
+        # e os aglomerados ficam redondos em vez de octogonais. lo = -1 marca
+        # campo nulo.
+        # array.array montado dos bytes do NumPy: sem criar um objeto Python
+        # por célula, como faria .tolist().
+        angle = np.arctan2(fy, fx) / EIGHTH
+        lo = np.floor(angle)
+        frac_l = array("d", np.pad(angle - lo, 1).astype(np.float64).tobytes())
+        lo = lo.astype(np.int8) % 8
+        lo[(fx == 0) & (fy == 0)] = -1
+        lo_l = array("b", np.pad(lo, 1, constant_values=-1).tobytes())
+        pot_l = array("d", np.pad(pot, 1).astype(np.float64).tobytes())
+        temp_l = array("d", np.pad(self.temp, 1).astype(np.float64).tobytes())
+
+        # Ordem: quem está no fundo do poço gravitacional se move primeiro,
+        # abrindo espaço para quem vem de cima (como o Falling Sand processa
+        # de baixo para cima).
+        xs, ys = np.nonzero(cells)
         order = np.argsort(pot[xs, ys])
-        xs, ys = xs[order].tolist(), ys[order].tolist()
-        moved = np.zeros(self.cells.shape, dtype=bool)
+        xs, ys = xs[order], ys[order]
+        flat = (xs + 1) * hp + (ys + 1)
+        order_l = flat.tolist()
         if SKIP_STUCK:
-            mobile = self.mobile_mask(fx, fy)[xs, ys].tolist()
-            # Células vizinhas de onde alguém saiu (ou trocou de lugar) neste tick:
-            # quem estava preso ali pode ter ganhado espaço.
-            woken = np.zeros(self.cells.shape, dtype=bool)
+            mobile_l = self._mobile(flat, angle[xs, ys], self.state[xs, ys]).tolist()
         else:
-            mobile = [True] * n
+            mobile_l = [True] * len(order_l)
 
-        for x, y, can_move in zip(xs, ys, mobile):
-            if not can_move and not woken[x, y]:
+        # src: de qual célula veio o conteúdo de cada célula.
+        src = array("q", np.arange(size, dtype=np.int64).tobytes())
+        gains = array("d", bytes(8 * size))  # calor de queda, por célula de origem
+        moved = bytearray(size)
+        woken = bytearray(size)              # vizinhos de quem saiu do lugar neste tick
+        ones3 = b"\x01\x01\x01"
+
+        offs = [dx * hp + dy for dx, dy in DIRECTIONS]
+        fluid_c, slide_c, rigid_c = _FLUID_CANDS, _SLIDE_CANDS, _RIGID_CANDS
+        dens_tab, speed_tab = _DENS_TAB, _SPEED_TAB
+        powder_l, melt_l, boil_l = _POWDER, _MELT_L, _BOIL_L
+        rand, randrange = self.rng.random, self.rng.randrange
+        fall_heat, gas_rand, rigid_slide = FALL_HEAT, GAS_RANDOMNESS, RIGID_SLIDE
+        skip = SKIP_STUCK
+        any_move = False
+
+        for i, can_move in zip(order_l, mobile_l):
+            if not can_move and not woken[i]:
                 continue
-            if moved[x, y] or self.cells[x, y] == EMPTY:
+            if moved[i]:
                 continue
-            material, state = int(self.cells[x, y]), int(self.state[x, y])
-            speed = speed_for(material, state, float(self.temp[x, y]))
-            steps = int(speed) + (1 if self.rng.random() < speed - int(speed) else 0)
-            start = (x, y)
+            m = cb[i]
+            if m == EMPTY:
+                continue
+            st = sb[i]
+            key = m * 3 + st
+            # Velocidade (células por tick): sólidos andam na velocidade base;
+            # líquidos ficam mais fluidos ao esquentar (de 1x na fusão a 2x na
+            # ebulição) e gases mais agitados (+1x a cada 500 K, até 3x).
+            speed = speed_tab[key]
+            if st == LIQUID:
+                f = (temp_l[src[i]] - melt_l[m]) / max(1, boil_l[m] - melt_l[m])
+                speed *= 1.0 + (0.0 if f < 0 else 1.0 if f > 1 else f)
+            elif st == GAS:
+                f = 1.0 + max(temp_l[src[i]] - boil_l[m], 0) / 500.0
+                speed *= f if f < 3.0 else 3.0
+            steps = int(speed)
+            if rand() < speed - steps:
+                steps += 1
+            my_d = dens_tab[key]
+            start = i
             for _ in range(steps):
-                if state == GAS and self.rng.random() < GAS_RANDOMNESS:
-                    d = self.rng.randrange(8)
+                if st == GAS and rand() < gas_rand:
+                    d = randrange(8)
                 else:
-                    gx, gy = fx[x, y], fy[x, y]
-                    if gx == 0 and gy == 0:
+                    d = lo_l[i]
+                    if d < 0:
                         break
-                    d = direction_index(gx, gy, self.rng)
-                nxt = self._try_move(x, y, material, state, d, moved)
-                if nxt is None:
+                    if rand() < frac_l[i]:
+                        d = (d + 1) & 7
+                side = rand() < 0.5
+                if st != SOLID:
+                    cands = fluid_c[side][d]
+                elif powder_l[m] or rand() < rigid_slide:
+                    cands = slide_c[side][d]
+                else:
+                    cands = rigid_c[d]
+                nxt = -1
+                k = 0
+                for c in cands:
+                    j = i + offs[c]
+                    t = cb[j]
+                    if t == EMPTY:
+                        cb[j], sb[j], cb[i], sb[i] = m, st, EMPTY, SOLID
+                        src[i], src[j] = src[j], src[i]
+                        gains[src[j]] += fall_heat * my_d * (pot_l[i] - pot_l[j])
+                        nxt = j
+                        break
+                    # Afunda no que é menos denso (só na direção da força, não de lado).
+                    if k < 3 and not moved[j]:
+                        ts = sb[j]
+                        od = dens_tab[t * 3 + ts]
+                        if od < my_d:
+                            cb[j], sb[j], cb[i], sb[i] = m, st, t, ts
+                            src[i], src[j] = src[j], src[i]
+                            gains[src[j]] += fall_heat * my_d * (pot_l[i] - pot_l[j])
+                            gains[src[i]] += fall_heat * od * (pot_l[j] - pot_l[i])  # quem subiu esfria
+                            moved[i] = 1  # a partícula deslocada já "andou" neste tick
+                            nxt = j
+                            break
+                    k += 1
+                if nxt < 0:
                     break
-                if SKIP_STUCK:
-                    woken[max(x - 1, 0):x + 2, max(y - 1, 0):y + 2] = True
-                    nx, ny = nxt
-                    woken[max(nx - 1, 0):nx + 2, max(ny - 1, 0):ny + 2] = True
-                x, y = nxt
+                any_move = True
+                if skip:
+                    # Só a vizinhança de onde a partícula saiu pode ganhar opções
+                    # (uma célula vazia, ou alguém mais leve que trocou de lugar);
+                    # ocupar a célula de destino só tira opções dos vizinhos dela.
+                    woken[i - hp - 1:i - hp + 2] = ones3
+                    woken[i - 1:i + 2] = ones3
+                    woken[i + hp - 1:i + hp + 2] = ones3
+                i = nxt
             # Só marca quem realmente andou: uma partícula parada ainda pode
             # ser deslocada por outra mais densa neste mesmo tick.
-            if (x, y) != start:
-                moved[x, y] = True
+            if i != start:
+                moved[i] = 1
+
+        if any_move:
+            inner = (slice(1, -1), slice(1, -1))
+            self.cells = np.frombuffer(cb, dtype=np.uint8).reshape(w + 2, hp)[inner].copy()
+            self.state = np.frombuffer(sb, dtype=np.uint8).reshape(w + 2, hp)[inner].copy()
+            perm = np.frombuffer(src, dtype=np.int64)
+            energy = np.pad(self.energy, 1).ravel() + np.frombuffer(gains, dtype=np.float64)
+            np.maximum(energy, 0.0, out=energy)
+            self.energy = energy[perm].reshape(w + 2, hp)[inner].copy()
+            for name in ("temp", "melt", "boil"):
+                arr = np.pad(getattr(self, name), 1).ravel()[perm]
+                setattr(self, name, arr.reshape(w + 2, hp)[inner].copy())
         self._fields = None
 
     def mobile_mask(self, fx: np.ndarray, fy: np.ndarray) -> np.ndarray:
-        """Partículas que têm alguma chance de se mover neste tick.
+        """Grade com True nas partículas que têm alguma chance de se mover."""
+        xs, ys = np.nonzero(self.cells)
+        angle = np.arctan2(fy, fx) / EIGHTH
+        flat = (xs + 1) * (self.height + 2) + (ys + 1)
+        mask = np.zeros(self.cells.shape, dtype=bool)
+        mask[xs, ys] = self._mobile(flat, angle[xs, ys], self.state[xs, ys])
+        return mask
+
+    def _mobile(self, flat: np.ndarray, angle: np.ndarray, state: np.ndarray) -> np.ndarray:
+        """Quais das partículas dadas têm alguma chance de se mover neste tick.
 
         Uma partícula só anda para um vizinho vazio ou troca com um vizinho
-        menos denso, e só tenta direções a até MAX_ANGLE_COS da gravidade.
+        menos denso, e só tenta direções a até MAX_ANGLE_EIGHTHS da gravidade.
         Se nenhum dos 8 vizinhos serve, ela está presa: no interior de um
         planeta, isso vale para quase todas, e o laço de movimento (a parte
         cara, em Python) pula essas partículas. Gases se agitam em qualquer
         direção e nunca são pulados.
+
+        `flat` são os índices das partículas na grade com borda, `angle` a
+        direção da gravidade em oitavos de volta e `state` o estado de cada uma.
         """
+        hp = self.height + 2
         occ = self.cells != EMPTY
         dens = np.where(occ, DENSITY[self.cells, self.state], -1.0)  # vazio: mais leve que tudo
-        norm = np.hypot(fx, fy)
-        norm[norm == 0] = 1.0
-        ux, uy = fx / norm, fy / norm
-        limit = np.where(self.state == SOLID, MAX_ANGLE_COS[SOLID], MAX_ANGLE_COS[LIQUID])
-        w, h = occ.shape
-        padded = np.pad(dens, 1, constant_values=np.inf)  # bordas do mundo são parede
-        mobile = self.state == GAS
-        for dx, dy in DIRECTIONS:
-            neighbour = padded[1 + dx:1 + dx + w, 1 + dy:1 + dy + h]
-            toward = (ux * dx + uy * dy) / math.hypot(dx, dy) >= limit
-            mobile |= (neighbour < dens) & toward
-        return mobile & occ
-
-    def _try_move(self, x, y, material, state, d, moved):
-        side = [1, -1] if self.rng.random() < 0.5 else [-1, 1]
-        candidates = [d]
-        if (state != SOLID or MATERIALS[material].powder
-                or self.rng.random() < RIGID_SLIDE):
-            candidates += [d + side[0], d + side[1]]
-        if state != SOLID:
-            candidates += [d + 2 * side[0], d + 2 * side[1]]
-        my_density = DENSITY[material, state]
-        for k, c in enumerate(candidates):
-            dx, dy = DIRECTIONS[c % 8]
-            nx, ny = x + dx, y + dy
-            if not (0 <= nx < self.width and 0 <= ny < self.height):
-                continue
-            target = self.cells[nx, ny]
-            if target == EMPTY:
-                self._swap(x, y, nx, ny)
-                self._fall_heat(x, y, nx, ny, my_density)
-                return nx, ny
-            # Afunda no que é menos denso (só na direção da força, não de lado).
-            other_density = DENSITY[target, self.state[nx, ny]]
-            if k < 3 and not moved[nx, ny] and other_density < my_density:
-                self._swap(x, y, nx, ny)
-                self._fall_heat(x, y, nx, ny, my_density)
-                self._fall_heat(nx, ny, x, y, other_density)  # quem foi deslocado sobe
-                moved[x, y] = True  # a partícula deslocada já "andou" neste tick
-                return nx, ny
-        return None
-
-    def _fall_heat(self, x, y, nx, ny, mass):
-        """A partícula que foi de (x, y) para (nx, ny) ganha a energia potencial
-        perdida como calor (ou esfria, se subiu)."""
-        gain = FALL_HEAT * mass * (self._pot[x, y] - self._pot[nx, ny])
-        self.energy[nx, ny] = max(0.0, self.energy[nx, ny] + gain)
-
-    def _swap(self, x, y, nx, ny):
-        # Fusão e ebulição acompanham a partícula até a pressão ser recalculada.
-        for a in (self.cells, self.state, self.energy, self.temp, self.melt, self.boil):
-            a[x, y], a[nx, ny] = a[nx, ny], a[x, y]
+        dens_p = np.pad(dens, 1, constant_values=np.inf).ravel()     # bordas do mundo são parede
+        mine = dens_p[flat]
+        limit = np.where(state == SOLID, MAX_ANGLE_EIGHTHS[SOLID], MAX_ANGLE_EIGHTHS[LIQUID])
+        mobile = state == GAS
+        for k, (dx, dy) in enumerate(DIRECTIONS):
+            # Distância angular entre a direção k e a gravidade, em oitavos (0 a 4).
+            dist = np.abs((k - angle + 4.0) % 8.0 - 4.0)
+            mobile |= (dens_p[flat + dx * hp + dy] < mine) & (dist <= limit)
+        return mobile

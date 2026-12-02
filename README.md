@@ -92,9 +92,17 @@ Num planeta grande, o resultado é um equilíbrio: núcleo de ferro quente mas s
 
 ### Desempenho
 
-A parte cara da simulação é o laço em Python que move as partículas uma a uma. Para economizar, a cada tick o jogo calcula de uma vez, com NumPy, quais partículas **estão presas**: as que não têm nenhum vizinho vazio ou mais leve numa direção para onde poderiam ir. Essas partículas são puladas. No interior de um planeta isso vale para quase todas: num planeta equilibrado com ~6.600 partículas, só ~8% entram no laço. Quando uma partícula sai do lugar, as vizinhas são "acordadas" no mesmo tick, para que um bloco caindo continue caindo inteiro.
+A parte cara da simulação é o laço em Python que move as partículas uma a uma. Três coisas o deixam rápido:
 
-O resultado é o mesmo da simulação completa (há testes que comparam as duas), com o movimento ~4,5x mais rápido nesse planeta. Dá para desligar com `SKIP_STUCK = False`.
+- **Pula partículas presas.** A cada tick o jogo calcula de uma vez, com NumPy, quais partículas não têm nenhum vizinho vazio ou mais leve numa direção para onde poderiam ir. Essas partículas são puladas. No interior de um planeta isso vale para quase todas: num planeta equilibrado com ~6.600 partículas, só ~8% entram no laço. Quando uma partícula sai do lugar, as vizinhas são "acordadas" no mesmo tick, para que um bloco caindo continue caindo inteiro. Dá para desligar com `SKIP_STUCK = False` (há testes que comparam os dois modos).
+- **Estruturas nativas do Python no laço.** A grade ganha uma borda de "parede" e é achatada (cada célula vira um índice), material e estado ficam em `bytearray`, e energia e temperatura não são trocadas a cada passo: o laço só registra de onde veio cada célula, e no fim os arrays são reordenados de uma vez com NumPy.
+- **Menos trabalho na grade inteira.** A gravidade usa FFT em precisão simples, e pressão, calor e estados só fazem conta no retângulo que contém partículas.
+
+Para medir, há um benchmark com três cenários (planeta equilibrado, nuvem de poeira desabando e planeta grande):
+
+```bash
+python scripts/benchmark.py
+```
 
 Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIATION`, `RADIOGENIC_SCALE`, `FALL_HEAT`, `QUENCH_RATE`, `GAS_RANDOMNESS`, `RIGID_SLIDE`, `SKIP_STUCK`) e em `particles.py` (materiais, incluindo calor radioativo e efeito da pressão de cada um).
 
@@ -106,7 +114,7 @@ python -m pytest tests
 
 ## Capturas de tela
 
-As imagens acima são geradas por um script, sem abrir janela:
+As imagens do topo são geradas por um script, sem abrir janela:
 
 ```bash
 python scripts/screenshot.py
