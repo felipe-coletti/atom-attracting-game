@@ -14,14 +14,14 @@ import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
 import main  # noqa: E402
-from particles import BASALT, IRON, LIQUID, OBSIDIAN, SAND, WATER  # noqa: E402
+from particles import BASALT, DIRT, IRON, LIQUID, OBSIDIAN, SAND, WATER  # noqa: E402
 from simulation import World  # noqa: E402
 
 args = sys.argv[1:] + ["screenshots", "1500", "1"][len(sys.argv) - 1:]
 out, ticks, seed = args[0], int(args[1]), int(args[2])
 CX, CY = main.GRID_W // 2, main.GRID_H // 2
 # Camadas (material, raio externo em células, densidade do pincel).
-LAYERS = [(IRON, 21, 1.0), (BASALT, 26, 1.0), (SAND, 35, 1.0), (WATER, 47, 0.9)]
+LAYERS = [(IRON, 21, 1.0), (BASALT, 26, 1.0), (SAND, 31, 1.0), (DIRT, 35, 1.0), (WATER, 47, 0.9)]
 R_SOLID = 35            # raio do corpo rochoso (sem o oceano)
 CORE_TEMP = 2900        # K no centro; cai em parábola até a superfície
 SURFACE_TEMP = 300

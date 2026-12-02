@@ -4,9 +4,9 @@ Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula at
 
 | Materiais | Temperatura (`T`) |
 | --------- | ----------------- |
-| ![Planeta com núcleo de ferro, anel de lava, camada de areia e oceano com gelo e vapor](screenshots/planet.png) | ![O mesmo planeta na visão de temperatura: interior a milhares de kelvin e superfície fria](screenshots/planet-temperature.png) |
+| ![Planeta com núcleo de ferro, anel de lava, camadas de areia e terra e oceano com gelo e vapor](screenshots/planet.png) | ![O mesmo planeta na visão de temperatura: interior a milhares de kelvin e superfície fria](screenshots/planet-temperature.png) |
 
-Um planeta quente: núcleo de ferro sólido no centro (a pressão sobe o ponto de fusão) e derretido na borda, anel de lava, camada de areia esfriando em direção à superfície e um oceano com água nos três estados: gelo e vapor na superfície gelada, líquida por baixo.
+Um planeta quente: núcleo de ferro sólido no centro (a pressão sobe o ponto de fusão) e derretido na borda, anel de lava, uma camada de areia quente e outra de terra por cima (mais leve) e um oceano com água nos três estados: gelo e vapor na superfície gelada, líquida por baixo.
 
 ## Como rodar
 
