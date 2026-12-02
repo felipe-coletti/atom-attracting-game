@@ -54,6 +54,10 @@ RADIOGENIC_SCALE = 1.0     # multiplica o calor radioativo de cada material
 FALL_HEAT = 0.05           # fração da energia potencial que vira calor ao cair
 QUENCH_RATE = 90.0         # J perdidos num tick acima dos quais a solidificação é "rápida"
 SKIP_STUCK = True          # pula partículas que não têm para onde ir (ver World.mobile_mask)
+# Folga (células) em volta das partículas onde gravidade e movimento são
+# calculados. Precisa ser maior que o máximo de passos de uma partícula num
+# tick (gás muito quente: 1,5 × 3 = 4,5).
+MOVE_MARGIN = 6
 GAS_RANDOMNESS = 0.6       # chance de um gás andar numa direção aleatória (agitação)
 RIGID_SLIDE = 0.15         # chance de um sólido rígido escorregar pela diagonal (tombar)
 MAX_TEMP = 6000.0
@@ -112,36 +116,66 @@ def pairwise_force(i, positions, masses=None, falloff=FALLOFF):
 
 
 class GravityField:
-    """Campo gravitacional e potencial da grade inteira via FFT."""
+    """Campo gravitacional e potencial via FFT, calculados só onde há partículas.
+
+    A FFT roda sobre o retângulo que contém as partículas (mais uma margem),
+    não sobre a grade inteira: o vácuo em volta não contribui com massa. Os
+    núcleos da convolução dependem do tamanho do retângulo; para reaproveitá-los,
+    o tamanho é arredondado para múltiplos de KERNEL_STEP e os núcleos ficam
+    em cache.
+    """
+
+    KERNEL_STEP = 16
 
     def __init__(self, width: int, height: int, falloff: float = FALLOFF):
         self.width, self.height = width, height
-        self.shape = (2 * width, 2 * height)  # preenchimento com zeros: sem "dar a volta"
-        ox = np.fft.fftfreq(self.shape[0], 1 / self.shape[0])[:, None]  # deslocamentos em x
-        oy = np.fft.fftfreq(self.shape[1], 1 / self.shape[1])[None, :]
-        r = np.hypot(ox, oy)
-        r[0, 0] = 1.0
-        w = r ** -(falloff + 1)
-        w[0, 0] = 0.0
-        # Potencial φ(r) com F = -∇φ: log r para FALLOFF = 1, r^(1-a)/(1-a) nos demais.
-        phi = np.log(r) if falloff == 1 else r ** (1 - falloff) / (1 - falloff)
-        phi[0, 0] = 0.0
-        # Campo em p = soma_q m_q (q - p) w(q - p) = -(m * K)(p), com K(d) = d w(d).
-        # x e y vão juntos num núcleo complexo (x + iy): uma FFT inversa em vez de duas.
-        # Tudo em precisão simples: metade do tempo da FFT, e a precisão sobra
-        # (o campo só define direções; o potencial só ordena e aquece quedas).
-        self.kfield = np.fft.fft2(-(ox + 1j * oy) * w).astype(np.complex64)
-        self.kphi = np.fft.rfft2(phi).astype(np.complex64)
+        self.falloff = falloff
+        self._kernels = {}
 
-    def compute(self, mass: np.ndarray):
-        """Devolve (campo x, campo y, potencial)."""
-        m = np.fft.fft2(mass.astype(np.float32, copy=False), s=self.shape)
-        crop = (slice(0, self.width), slice(0, self.height))
-        field = np.fft.ifft2(m * self.kfield)[crop]
+    def _kernel(self, bw: int, bh: int):
+        key = (bw, bh)
+        if key not in self._kernels:
+            shape = (2 * bw, 2 * bh)  # preenchimento com zeros: sem "dar a volta"
+            ox = np.fft.fftfreq(shape[0], 1 / shape[0])[:, None]  # deslocamentos em x
+            oy = np.fft.fftfreq(shape[1], 1 / shape[1])[None, :]
+            r = np.hypot(ox, oy)
+            r[0, 0] = 1.0
+            w = r ** -(self.falloff + 1)
+            w[0, 0] = 0.0
+            # Potencial φ(r) com F = -∇φ: log r para FALLOFF = 1, r^(1-a)/(1-a) nos demais.
+            a = self.falloff
+            phi = np.log(r) if a == 1 else r ** (1 - a) / (1 - a)
+            phi[0, 0] = 0.0
+            # Campo em p = soma_q m_q (q - p) w(q - p) = -(m * K)(p), com K(d) = d w(d).
+            # x e y vão juntos num núcleo complexo (x + iy): uma FFT inversa em vez de duas.
+            # Tudo em precisão simples: metade do tempo da FFT, e a precisão sobra
+            # (o campo só define direções; o potencial só ordena e aquece quedas).
+            kfield = np.fft.fft2(-(ox + 1j * oy) * w).astype(np.complex64)
+            kphi = np.fft.rfft2(phi).astype(np.complex64)
+            self._kernels[key] = (shape, kfield, kphi)
+        return self._kernels[key]
+
+    def compute(self, mass: np.ndarray, box=None):
+        """Devolve (campo x, campo y, potencial) do tamanho de `mass`.
+
+        Com `box` (um par de slices), só a massa dentro dele é considerada e os
+        resultados fora dele ficam zerados.
+        """
+        if box is None:
+            box = (slice(0, mass.shape[0]), slice(0, mass.shape[1]))
+        sub = mass[box].astype(np.float32, copy=False)
+        bw, bh = sub.shape
+        step = self.KERNEL_STEP
+        shape, kfield, kphi = self._kernel(-(-bw // step) * step, -(-bh // step) * step)
+        m = np.fft.fft2(sub, s=shape)
+        field = np.fft.ifft2(m * kfield)[:bw, :bh]
         # O espectro de um sinal real é simétrico: a metade dele basta para a rfft.
-        half = m[:, : self.shape[1] // 2 + 1]
-        pot = np.fft.irfft2(half * self.kphi, s=self.shape)[crop]
-        return field.real, field.imag, pot
+        pot = np.fft.irfft2(m[:, : shape[1] // 2 + 1] * kphi, s=shape)[:bw, :bh]
+        fx = np.zeros(mass.shape, dtype=np.float32)
+        fy = np.zeros(mass.shape, dtype=np.float32)
+        p = np.zeros(mass.shape, dtype=np.float32)
+        fx[box], fy[box], p[box] = field.real, field.imag, pot
+        return fx, fy, p
 
 
 def depth_map(filled: np.ndarray) -> np.ndarray:
@@ -239,21 +273,24 @@ class World:
         self.update_states()
         self.move()
 
-    def _box(self):
-        """Retângulo (com 1 célula de margem) que contém todas as partículas.
+    def _box(self, margin: int = 1):
+        """Retângulo (com `margin` células de folga) que contém todas as partículas.
 
-        Pressão, calor e estados só fazem conta dentro dele: fora só há vácuo.
+        Fora dele só há vácuo, então gravidade, pressão, calor, estados e
+        movimento só fazem conta dentro dele.
         """
         xs = np.flatnonzero(self.cells.any(axis=1))
         if len(xs) == 0:
             return None
         ys = np.flatnonzero(self.cells.any(axis=0))
-        return (slice(max(xs[0] - 1, 0), xs[-1] + 2), slice(max(ys[0] - 1, 0), ys[-1] + 2))
+        return (slice(max(xs[0] - margin, 0), min(xs[-1] + 1 + margin, self.width)),
+                slice(max(ys[0] - margin, 0), min(ys[-1] + 1 + margin, self.height)))
 
     def _compute_fields(self):
         mass = DENSITY[self.cells, self.state]
         mass[self.cells == EMPTY] = 0.0
-        self._fields = self.gravity.compute(mass)
+        # A margem cobre as células para onde alguém pode andar neste tick.
+        self._fields = self.gravity.compute(mass, self._box(MOVE_MARGIN))
 
     def update_pressure(self):
         """Profundidade de cada célula e pontos de fusão/ebulição subidos pela pressão.
@@ -369,21 +406,25 @@ class World:
         - direção da gravidade, velocidades e densidades vêm de tabelas
           calculadas antes do laço.
         """
-        cells = self.cells
-        if np.count_nonzero(cells) < 2:
+        if np.count_nonzero(self.cells) < 2:
             self.field = None
             return
         if self._fields is None:
             self._compute_fields()
-        fx, fy, pot = self._fields
-        self._pot = pot
-        self.field = (fx, fy)
-        w, h = self.width, self.height
+        self._pot = self._fields[2]
+        self.field = self._fields[:2]
+        # Tudo é feito dentro do retângulo das partículas, com folga para quem
+        # anda (MOVE_MARGIN): a borda de parede do recorte nunca é alcançada
+        # num tick, a não ser onde coincide com a borda real do mundo.
+        box = self._box(MOVE_MARGIN)
+        fx, fy, pot = (f[box] for f in self._fields)
+        cells, state_grid = self.cells[box], self.state[box]
+        w, h = cells.shape
         hp = h + 2
         size = (w + 2) * hp
 
         cb = bytearray(np.pad(cells, 1, constant_values=WALL).tobytes())
-        sb = bytearray(np.pad(self.state, 1).tobytes())
+        sb = bytearray(np.pad(state_grid, 1).tobytes())
 
         # Direção da gravidade em cada célula, em oitavos de volta: entre as
         # duas vizinhanças mais próximas do ângulo real, a partícula sorteia
@@ -399,7 +440,7 @@ class World:
         lo[(fx == 0) & (fy == 0)] = -1
         lo_l = array("b", np.pad(lo, 1, constant_values=-1).tobytes())
         pot_l = array("d", np.pad(pot, 1).astype(np.float64).tobytes())
-        temp_l = array("d", np.pad(self.temp, 1).astype(np.float64).tobytes())
+        temp_l = array("d", np.pad(self.temp[box], 1).astype(np.float64).tobytes())
 
         # Ordem: quem está no fundo do poço gravitacional se move primeiro,
         # abrindo espaço para quem vem de cima (como o Falling Sand processa
@@ -410,7 +451,8 @@ class World:
         flat = (xs + 1) * hp + (ys + 1)
         order_l = flat.tolist()
         if SKIP_STUCK:
-            mobile_l = self._mobile(flat, angle[xs, ys], self.state[xs, ys]).tolist()
+            mobile_l = self._mobile(cells, state_grid, flat, angle[xs, ys],
+                                    state_grid[xs, ys]).tolist()
         else:
             mobile_l = [True] * len(order_l)
 
@@ -513,15 +555,14 @@ class World:
 
         if any_move:
             inner = (slice(1, -1), slice(1, -1))
-            self.cells = np.frombuffer(cb, dtype=np.uint8).reshape(w + 2, hp)[inner].copy()
-            self.state = np.frombuffer(sb, dtype=np.uint8).reshape(w + 2, hp)[inner].copy()
+            self.cells[box] = np.frombuffer(cb, dtype=np.uint8).reshape(w + 2, hp)[inner]
+            self.state[box] = np.frombuffer(sb, dtype=np.uint8).reshape(w + 2, hp)[inner]
             perm = np.frombuffer(src, dtype=np.int64)
-            energy = np.pad(self.energy, 1).ravel() + np.frombuffer(gains, dtype=np.float64)
+            energy = np.pad(self.energy[box], 1).ravel() + np.frombuffer(gains, dtype=np.float64)
             np.maximum(energy, 0.0, out=energy)
-            self.energy = energy[perm].reshape(w + 2, hp)[inner].copy()
-            for name in ("temp", "melt", "boil"):
-                arr = np.pad(getattr(self, name), 1).ravel()[perm]
-                setattr(self, name, arr.reshape(w + 2, hp)[inner].copy())
+            self.energy[box] = energy[perm].reshape(w + 2, hp)[inner]
+            for arr in (self.temp, self.melt, self.boil):
+                arr[box] = np.pad(arr[box], 1).ravel()[perm].reshape(w + 2, hp)[inner]
         self._fields = None
 
     def mobile_mask(self, fx: np.ndarray, fy: np.ndarray) -> np.ndarray:
@@ -530,10 +571,13 @@ class World:
         angle = np.arctan2(fy, fx) / EIGHTH
         flat = (xs + 1) * (self.height + 2) + (ys + 1)
         mask = np.zeros(self.cells.shape, dtype=bool)
-        mask[xs, ys] = self._mobile(flat, angle[xs, ys], self.state[xs, ys])
+        mask[xs, ys] = self._mobile(self.cells, self.state, flat, angle[xs, ys],
+                                    self.state[xs, ys])
         return mask
 
-    def _mobile(self, flat: np.ndarray, angle: np.ndarray, state: np.ndarray) -> np.ndarray:
+    @staticmethod
+    def _mobile(cells: np.ndarray, state_grid: np.ndarray, flat: np.ndarray,
+                angle: np.ndarray, state: np.ndarray) -> np.ndarray:
         """Quais das partículas dadas têm alguma chance de se mover neste tick.
 
         Uma partícula só anda para um vizinho vazio ou troca com um vizinho
@@ -543,12 +587,13 @@ class World:
         cara, em Python) pula essas partículas. Gases se agitam em qualquer
         direção e nunca são pulados.
 
-        `flat` são os índices das partículas na grade com borda, `angle` a
+        `cells` e `state_grid` são a grade (ou um recorte dela), `flat` os
+        índices das partículas nessa grade com uma borda de 1 célula, `angle` a
         direção da gravidade em oitavos de volta e `state` o estado de cada uma.
         """
-        hp = self.height + 2
-        occ = self.cells != EMPTY
-        dens = np.where(occ, DENSITY[self.cells, self.state], -1.0)  # vazio: mais leve que tudo
+        hp = cells.shape[1] + 2
+        occ = cells != EMPTY
+        dens = np.where(occ, DENSITY[cells, state_grid], -1.0)  # vazio: mais leve que tudo
         dens_p = np.pad(dens, 1, constant_values=np.inf).ravel()     # bordas do mundo são parede
         mine = dens_p[flat]
         limit = np.where(state == SOLID, MAX_ANGLE_EIGHTHS[SOLID], MAX_ANGLE_EIGHTHS[LIQUID])
