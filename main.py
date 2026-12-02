@@ -6,9 +6,10 @@ from particles import (
     AIR, BASALT, BRINE, COAL, COLOR, DIAMOND, DIRT, EMPTY, GLASS, GRAPHITE, IRON, MATERIALS,
     OBSIDIAN, OIL, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, STATE_NAMES, WATER, state_for,
 )
+import planets
 from simulation import World
 
-GRID_W, GRID_H = 300, 225
+GRID_W, GRID_H = 360, 270
 CELL = 3
 PALETTE_COLS = 8        # elementos por fileira na paleta da barra
 PALETTE_ROW_H = 18
@@ -40,7 +41,7 @@ TEMPERATURE_TOOLS = [
 TOOLS = ELEMENTS + TEMPERATURE_TOOLS
 
 HELP = ("Esq: usar  Dir: apagar  Roda: tamanho  Tab: elemento  Cima/Baixo: temp. (Shift 10x)  "
-        "R: 293 K  [ ]: espaço  T: visão  Espaço: pausa  C: limpa")
+        "R: 293 K  [ ]: espaço  T: visão  Espaço: pausa  C: limpa  P: planeta de exemplo")
 
 
 # Paleta indexada por material * 3 + estado; o vácuo (material 0) tem a cor do espaço.
@@ -110,15 +111,32 @@ def tools_line(tool: int, paint_temp: float) -> str:
 
 
 _PALETTE_FONT = None
+_PALETTE_CACHE = {}  # (ferramenta, temperatura do pincel) -> superfície já desenhada
 
 
 def draw_palette(screen, tool: int, paint_temp: float):
+    """Desenha a paleta; ela só é refeita quando a ferramenta ou o pincel mudam."""
+    key = (tool, paint_temp)
+    if key not in _PALETTE_CACHE:
+        _PALETTE_CACHE.clear()
+        rects = palette_rects()
+        top = rects[0].y
+        surface = pygame.Surface((GRID_W * CELL, rects[-1].bottom - top))
+        surface.fill((30, 30, 40))
+        _render_palette(surface, tool, paint_temp, top)
+        _PALETTE_CACHE[key] = (surface, top)
+    surface, top = _PALETTE_CACHE[key]
+    screen.blit(surface, (0, top))
+
+
+def _render_palette(screen, tool: int, paint_temp: float, top: int):
     """Amostra de cor e nome de cada elemento; a cor é a do estado em que ele nasce."""
     global _PALETTE_FONT
     if _PALETTE_FONT is None:
         _PALETTE_FONT = pygame.font.Font(None, 18)
     font = _PALETTE_FONT
     for i, (rect, (_, label, material)) in enumerate(zip(palette_rects(), ELEMENTS)):
+        rect = rect.move(0, -top)
         color = COLOR[material, state_for(material, paint_temp)]
         swatch = pygame.Rect(rect.x + 4, rect.y + 3, 11, 11)
         pygame.draw.rect(screen, [int(c) for c in color], swatch)
@@ -184,6 +202,8 @@ def main():
                     temp_view = not temp_view
                 elif event.key == pygame.K_c:
                     world = World(GRID_W, GRID_H, space_temp=world.space_temp)
+                elif event.key == pygame.K_p:
+                    world = planets.build("terra", GRID_W, GRID_H)
                 elif event.key == pygame.K_LEFTBRACKET:
                     world.space_temp = max(0.0, world.space_temp - SPACE_STEP)
                 elif event.key == pygame.K_RIGHTBRACKET:

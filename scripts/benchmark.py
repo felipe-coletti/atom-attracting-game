@@ -17,7 +17,8 @@ import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
 import main  # noqa: E402
-from particles import AIR, BASALT, BRINE, DIRT, IRON, SAND, SEED, WATER  # noqa: E402
+import planets  # noqa: E402
+from particles import BASALT, DIRT, IRON, SAND, WATER  # noqa: E402
 from simulation import World  # noqa: E402
 
 W, H = main.GRID_W, main.GRID_H
@@ -54,15 +55,10 @@ def big_planet():
     return w
 
 
-def living_planet():
-    """Planeta com relevo, oceano de água salgada, atmosfera e sementes."""
-    w = layered_planet([(IRON, 27), (BASALT, 57), (DIRT, 61), (BRINE, 66, 0.9), (AIR, 84, 0.3)],
-                       r_solid=61, core_temp=1900, space_temp=260)
-    rng = np.random.default_rng(3)
-    for _ in range(400):
-        a, r = rng.uniform(0, 2 * np.pi), rng.uniform(64, 78)
-        w.paint(int(CX + r * np.cos(a)), int(CY + r * np.sin(a)), SEED)
-    for _ in range(300):
+def earth_planet():
+    """O planeta de exemplo (tecla P no jogo), com todos os elementos."""
+    w = planets.build("terra", W, H)
+    for _ in range(150):
         w.step()
     return w
 
@@ -83,7 +79,7 @@ SCENARIOS = [
     ("planeta equilibrado", balanced_planet),
     ("nuvem desabando", collapsing_cloud),
     ("planeta grande", big_planet),
-    ("planeta vivo", living_planet),
+    ("planeta Terra", earth_planet),
 ]
 
 

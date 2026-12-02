@@ -457,14 +457,19 @@ def test_seed_on_dirt_grows_a_plant_upwards(monkeypatch):
     assert len(xs) >= 4 and ys.min() < 36   # cresceu para cima (y menor)
 
 
-def test_seed_floating_on_water_becomes_algae(monkeypatch):
+def test_seed_sinks_in_water_and_stays_dormant(monkeypatch):
     monkeypatch.setattr(simulation, "GERMINATE_CHANCE", 1.0)
     w = World(30, 60, seed=34)
-    _ground(w, WATER, 40)
-    w.paint(15, 39, SEED)
-    _settle(w)
-    w.react()
-    assert w.cells[15, 39] == PLANT and 1 <= w.life[15, 39] <= 3
+    _ground(w, BASALT, 50)
+    for x in range(30):
+        for y in range(35, 50):
+            w.paint(x, y, WATER)
+    w.paint(15, 30, SEED)
+    for _ in range(40):
+        w.step()
+    ys = np.nonzero(w.cells == SEED)[1]
+    assert len(ys) == 1 and ys[0] >= 45          # afundou até perto do fundo
+    assert not (w.cells == PLANT).any()          # e não germinou debaixo d'água
 
 
 def test_dirt_buries_a_plant_instead_of_sinking_through_it():
@@ -480,21 +485,60 @@ def test_dirt_buries_a_plant_instead_of_sinking_through_it():
     assert (w.cells[:, 29] == PLANT).all()  # continua embaixo da terra
 
 
-def test_ice_and_plants_still_float_on_water():
+def test_ice_floats_but_plants_stay_put_when_flooded():
     w = World(20, 40, seed=36)
     _ground(w, BASALT, 30)                # chão pesado: a gravidade aponta para +y
     for x in range(20):
         for y in range(15, 30):
             w.paint(x, y, WATER)
-    w.erase(10, 28)
-    w.paint(10, 28, PLANT)
+    w.erase(10, 29)
+    w.paint(10, 29, PLANT)                # planta no fundo, alagada
     w.erase(5, 28)
     w.paint(5, 28, WATER, temp=250)       # gelo submerso
     for _ in range(60):
         w.step()
-    py = np.nonzero(w.cells == PLANT)[1]
+    assert w.cells[10, 29] == PLANT
     iy = np.nonzero((w.cells == WATER) & (w.state == SOLID))[1]
-    assert py.min() < 20 and iy.min() < 20
+    assert iy.min() < 20
+
+
+def test_a_rock_layer_holds_up_like_an_arch_but_a_loose_rock_sinks():
+    # Placa grossa de basalto (a gravidade aponta para +y na parte de cima) com
+    # um bolsão de petróleo fechado dos lados e por baixo, coberto por uma
+    # camada de obsidiana: a rocha se apoia nas laterais e não afunda nele.
+    w = World(60, 80, seed=45)
+    _ground(w, BASALT, 30)
+    pocket = (slice(20, 40), slice(36, 40))
+    cap = (slice(20, 40), slice(33, 36))
+    w.erase(30, 38, radius=30)
+    _ground(w, BASALT, 30)
+    w.cells[pocket] = EMPTY
+    w.cells[cap] = EMPTY
+    for x in range(20, 40):
+        for y in range(36, 40):
+            w.paint(x, y, OIL)
+        for y in range(33, 36):
+            w.paint(x, y, OBSIDIAN)
+    w.paint(30, 10, OBSIDIAN)                 # pedra solta caindo
+    for _ in range(60):
+        w.step()
+    assert (w.cells[pocket] == OIL).all()     # o petróleo ficou preso
+    assert w.cells[30, 10] == EMPTY
+
+
+def test_a_loose_block_still_sinks_in_water():
+    w = World(30, 60, seed=46)
+    _ground(w, BASALT, 50)
+    for x in range(30):
+        for y in range(30, 50):
+            w.paint(x, y, WATER)
+    for x in range(13, 18):
+        for y in range(25, 30):
+            w.paint(x, y, OBSIDIAN)           # bloco 5x5 em cima da água
+    for _ in range(150):
+        w.step()
+    ys = np.nonzero(w.cells == OBSIDIAN)[1]
+    assert ys.mean() > 40                     # afundou (desfazendo-se pelas bordas)
 
 
 # ---- petróleo, carvão, grafite e diamante ----------------------------------
@@ -585,7 +629,7 @@ def test_air_exposed_to_space_barely_cools(monkeypatch):
     assert air.temp[5, 5] > rock.temp[5, 5] + 20
 
 
-def _atmosphere_kept(radius, ticks=900, margin=30):
+def _atmosphere_kept(radius, ticks=600, margin=30):
     """Fração de ar que sobra em volta de um planeta, com a mesma distância até a borda."""
     n = 2 * (radius + 6 + margin)
     c = n // 2
@@ -600,7 +644,10 @@ def _atmosphere_kept(radius, ticks=900, margin=30):
     return (w.cells == AIR).sum() / start
 
 
-def test_big_planets_keep_their_atmosphere_and_small_ones_lose_it():
+def test_big_planets_keep_their_atmosphere_and_small_ones_lose_it(monkeypatch):
+    # Todo o gás se move a cada tick: o teste é sobre a física, não sobre a
+    # otimização que move só uma fração dele.
+    monkeypatch.setattr(simulation, "GAS_STEP_FRACTION", 1.0)
     small, big = _atmosphere_kept(8), _atmosphere_kept(30)
     assert big > 0.9 and small < big - 0.1
 

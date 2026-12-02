@@ -92,8 +92,11 @@ _SILICA = dict(melt=1986, boil=2503, latent_fusion=380.0, latent_vapor=8000.0,
 
 # Rochas compartilham fusão e ebulição (basalto) e o mesmo líquido (lava),
 # para que a lava possa solidificar em qualquer uma delas sem saltos de energia.
+# Como no manto da Terra, o ponto de fusão da rocha sobe com a pressão mais
+# rápido que o do ferro: assim o núcleo externo pode ficar líquido sob um manto
+# sólido.
 _ROCK = dict(melt=1473, boil=2773, latent_fusion=1100.0, latent_vapor=8000.0,
-             pressure_melt=0.015, pressure_boil=0.015)
+             pressure_melt=0.03, pressure_boil=0.03)
 # A lava conduz calor 4x mais rápido que a rocha sólida: imita a convecção da
 # rocha derretida, que faz o interior se regular perto do ponto de fusão.
 _LAVA = Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.2)
@@ -173,7 +176,7 @@ MATERIALS: dict[int, Material] = {
     ),
     IRON: Material(
         "Ferro", melt=1811, boil=3134, latent_fusion=1930.0, latent_vapor=12000.0,
-        pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.02,
+        pressure_melt=0.012, pressure_boil=0.012, radiogenic=0.02,
         solid=Phase("Ferro", (170, 175, 185), 7.8, 0.5, 3.5, 0.2),
         liquid=Phase("Ferro derretido", (255, 170, 60), 7.0, 1.0, 3.0, 0.2),
         gas=_gas("Vapor de ferro", (210, 200, 190), 0.4),
@@ -186,17 +189,18 @@ MATERIALS: dict[int, Material] = {
     ),
     # ---- matéria orgânica e carbono -------------------------------------
     # Sementes e plantas não derretem: acima de ~600 K viram carvão (ver
-    # World.react). Plantas não se movem sozinhas (velocidade 0), mas boiam
-    # quando a água as empurra.
+    # World.react). Sementes afundam na água (e ficam dormentes); plantas não
+    # se movem sozinhas (velocidade 0) e são mais densas que a água, então
+    # continuam no lugar se forem alagadas.
     SEED: Material(
         "Semente", **_CARBON, powder=True,
-        solid=Phase("Semente", (165, 130, 70), 0.9, 1.0, 1.5, 0.04),  # boia na água
+        solid=Phase("Semente", (165, 130, 70), 1.2, 1.0, 1.5, 0.04),
         liquid=_CARBON_LIQUID,
         gas=_CARBON_VAPOR,
     ),
     PLANT: Material(
         "Planta", **_CARBON,
-        solid=Phase("Planta", (70, 175, 65), 0.7, 0.0, 1.5, 0.04),
+        solid=Phase("Planta", (70, 175, 65), 1.1, 0.0, 1.5, 0.04),
         liquid=_CARBON_LIQUID,
         gas=_CARBON_VAPOR,
     ),
@@ -341,15 +345,21 @@ def state_from_energy(mat, energy, previous, melt=None, boil=None):
     return new.astype(np.uint8)
 
 
-def natural_states(mat, temp):
-    """Estado "natural" de cada célula na sua temperatura (vetorizado)."""
-    return np.where(temp < MELT[mat], SOLID, np.where(temp < BOIL[mat], LIQUID, GAS)).astype(np.uint8)
+def natural_states(mat, temp, melt=None, boil=None):
+    """Estado "natural" de cada célula na sua temperatura (vetorizado).
+
+    `melt` e `boil` permitem pontos de fusão/ebulição por célula (subidos pela
+    pressão); sem eles valem os da superfície.
+    """
+    tm = MELT[mat] if melt is None else melt
+    tb = BOIL[mat] if boil is None else boil
+    return np.where(temp < tm, SOLID, np.where(temp < tb, LIQUID, GAS)).astype(np.uint8)
 
 
-def energies_for(mat, temp, state):
+def energies_for(mat, temp, state, melt=None, boil=None):
     """Energia térmica de cada célula com essa temperatura e estado (vetorizado)."""
-    tm, tb = MELT[mat], BOIL[mat]
+    tm, tb, _, eme, _, ebe = _thresholds(mat, melt, boil)
     solid = HEAT_CAPACITY[mat, SOLID] * np.minimum(temp, tm)
-    liquid = E_MELT_END[mat] + HEAT_CAPACITY[mat, LIQUID] * np.clip(temp - tm, 0.0, tb - tm)
-    gas = E_BOIL_END[mat] + HEAT_CAPACITY[mat, GAS] * np.maximum(temp - tb, 0.0)
+    liquid = eme + HEAT_CAPACITY[mat, LIQUID] * np.clip(temp - tm, 0.0, tb - tm)
+    gas = ebe + HEAT_CAPACITY[mat, GAS] * np.maximum(temp - tb, 0.0)
     return np.where(state == SOLID, solid, np.where(state == LIQUID, liquid, gas))

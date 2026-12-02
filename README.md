@@ -4,9 +4,9 @@ Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula at
 
 | Materiais | Temperatura (`T`) |
 | --------- | ----------------- |
-| ![Planeta com núcleo de ferro, manto de basalto, continentes de terra com plantas, oceano de água salgada com algas e atmosfera](screenshots/planet.png) | ![O mesmo planeta na visão de temperatura: interior quente e atmosfera fria em volta](screenshots/planet-temperature.png) |
+| ![Planeta de exemplo em camadas: núcleo interno sólido, núcleo externo líquido, manto, crosta com continentes e florestas, oceano e atmosfera](screenshots/planet.png) | ![O mesmo planeta na visão de temperatura: núcleo a milhares de kelvin, superfície e atmosfera frias](screenshots/planet-temperature.png) |
 
-Um planeta vivo: núcleo de ferro, manto de basalto, continentes de terra acima de um oceano de água salgada, plantas nos continentes, algas boiando no mar, crostas de sal onde a água evaporou e uma atmosfera de ar em volta. O espaço está a 260 K, fazendo o papel de um Sol.
+O planeta de exemplo (tecla `P` no jogo), parecido com os diagramas das camadas da Terra: núcleo interno de ferro sólido, núcleo externo de ferro líquido, manto de basalto, crosta com continentes, florestas, deserto e lago, oceano de água salgada, uma ilha vulcânica e a atmosfera. Lá dentro há carvão, grafite, um bolsão de petróleo e diamantes no fundo do manto. O espaço está a 260 K, fazendo o papel de um Sol.
 
 ## Como rodar
 
@@ -32,10 +32,11 @@ python main.py
 | `T` | Alterna a visão de temperatura |
 | `Espaço` | Pausa |
 | `C` | Limpa a tela |
+| `P` | Carrega o planeta de exemplo |
 
 A temperatura do pincel define o estado em que o elemento nasce: água a 250 K vira gelo, basalto a 1600 K vira lava, e assim por diante. A cor de cada elemento na paleta é a do estado em que ele vai nascer. A barra inferior também mostra, para a célula sob o cursor, o material, o estado, a temperatura (K e °C), o ponto de fusão já ajustado pela pressão e a profundidade, além da temperatura do espaço.
 
-A grade tem 300 × 225 células, desenhadas com 3 px cada.
+A grade tem 360 × 270 células, desenhadas com 3 px cada.
 
 ## Materiais
 
@@ -53,8 +54,8 @@ Todas as temperaturas estão em **kelvin** e seguem os valores reais.
 | Sal | 1074 K | 1738 K | Pó. **Dissolve em água doce**: os dois viram água salgada. |
 | Água salgada | 252 K | 375 K | Congela abaixo da água doce. **Ao ferver, se separa em vapor e sal.** |
 | Ar | 60 K | 80 K | Nitrogênio e oxigênio: liquefaz e congela só muito frio. |
-| Semente | — | — | Pó leve que boia na água. Germina (ver abaixo). |
-| Planta | — | — | Não se move sozinha, mas boia quando a água a empurra. |
+| Semente | — | — | Pó. Germina na terra (ver abaixo); na água afunda e fica dormente. |
+| Planta | — | — | Não se move sozinha e é mais densa que a água: alagada, fica no lugar. |
 | Petróleo | 230 K | 620 K | Líquido leve: boia na água e sobe por areia e terra. |
 | Carvão, Grafite, Diamante | — | — | Carbono: só derrete perto de 3.900 K. O grafite e o diamante conduzem muito bem o calor. |
 
@@ -64,11 +65,14 @@ Matéria orgânica não derrete: acima de 600 K, plantas e sementes viram carvã
 
 A capacidade térmica e o calor latente da água são os reais. Os das rochas e metais têm a ordem de grandeza real, mas o calor latente de vaporização deles foi reduzido para dar para fervê-los no jogo.
 
-Sólidos rígidos andam na direção da força e só às vezes tombam pelas diagonais. Sólidos em pó escorregam sempre. Líquidos escorrem para os lados. Gases se agitam em direções aleatórias. O mais denso afunda no menos denso, trocando de lugar com ele, com uma exceção: **sólidos rígidos só são atravessados por líquidos**. Terra jogada sobre uma planta a enterra, em vez de afundar através dela; já a água continua fazendo o gelo e as algas boiarem, e rochas continuam afundando em areia e terra.
+Sólidos rígidos andam na direção da força e só às vezes tombam pelas diagonais. Sólidos em pó escorregam sempre. Líquidos escorrem para os lados. Gases se agitam em direções aleatórias. O mais denso afunda no menos denso, trocando de lugar com ele, com duas exceções para sólidos rígidos:
+
+- **Só líquidos atravessam sólidos rígidos.** Terra jogada sobre uma planta a enterra, em vez de afundar através dela; a água continua fazendo o gelo boiar, e rochas continuam afundando em areia e terra.
+- **Camadas de rocha se sustentam como um arco.** Um sólido rígido apoiado dos dois lados por outros sólidos rígidos (ou pela borda do mundo) não afunda no que está embaixo, e um sólido rígido assentado sobre rocha não tomba de lado. Assim uma rocha de capeamento prende um bolsão de petróleo. Uma pedra ou um bloco solto continua afundando: as células da beirada não têm apoio, descem, e o bloco se desfaz pelas bordas.
 
 ### Vida e fósseis
 
-- **Sementes** pousadas na terra, ou boiando na água, germinam se tiverem céu livre acima (vácuo ou ar) e temperatura amena (275–320 K). Na terra viram plantas que crescem para cima, às vezes tortas e com galhos; na água viram algas pequenas.
+- **Sementes** pousadas na terra germinam se tiverem céu livre acima (vácuo ou ar) e temperatura amena (275–320 K), e viram plantas que crescem para cima, às vezes tortas e com galhos. Debaixo d'água ficam dormentes.
 - **Planta enterrada** (com pelo menos 3 camadas por cima) vira **petróleo** se estiver morna (320–450 K) e **carvão** se estiver mais quente.
 - **Carvão** enterrado acima de 1.000 K vira **grafite**.
 - **Carvão ou grafite** muito fundo (15 camadas) e quente (1.200 K) vira **diamante**. Diamante raso e quente demais (1.900 K) volta a ser grafite, como na natureza.
@@ -84,6 +88,10 @@ Gases quase não irradiam calor, e a superfície irradia através deles: a atmos
 ### Ilhas
 
 O manto de basalto pode ter relevo (os sólidos rígidos não escorrem até ficar planos, só tombam até ~45°). Se o oceano não cobre tudo, as partes altas viram continentes e ilhas.
+
+### O planeta de exemplo
+
+`planets.py` monta o planeta da imagem do topo. O núcleo começa a uma temperatura só, e é a pressão que decide onde o ferro fica sólido: o resultado é um núcleo interno sólido e um externo líquido. A temperatura inicial de cada célula leva em conta a pressão, então o planeta já nasce em equilíbrio: ele não derrete nem congela de repente no primeiro tick.
 
 ## Como funciona
 
@@ -119,7 +127,7 @@ sólido ── fusão (T parada, absorve L_f) ── líquido ── ebulição 
 - **Calor radioativo:** rochas geram um pouco de calor o tempo todo, como o urânio, o tório e o potássio da crosta terrestre. Planetas grandes guardam mais esse calor; planetas pequenos esfriam por inteiro.
 - **Convecção:** a lava conduz calor 4x mais rápido que a rocha sólida, imitando a circulação da rocha derretida. Isso regula o interior perto do ponto de fusão: quando ele derrete, o calor sobe mais rápido e a lava volta a solidificar.
 - **Calor da queda:** a energia potencial de quem cai vira calor, e quem sobe esfria. Uma nuvem de poeira que desaba forma um planeta quente.
-- **Pressão:** quanto mais fundo (camadas de matéria até o vácuo), mais altos os pontos de fusão e ebulição. Por isso o núcleo de um planeta quente pode continuar sólido, como o núcleo interno da Terra, e a água do fundo do oceano ferve acima de 373 K.
+- **Pressão:** quanto mais fundo (camadas de matéria até o vácuo), mais altos os pontos de fusão e ebulição. Como na Terra, a fusão da rocha sobe mais rápido com a pressão (3% por camada) que a do ferro (1,2%). Por isso um núcleo de ferro quente fica líquido por fora e sólido no centro, sob um manto sólido, como o núcleo interno e o externo da Terra. A água do fundo do oceano ferve acima de 373 K.
 
 Num planeta grande, o resultado é um equilíbrio: núcleo de ferro quente mas sólido e manto quente que só derrete onde há calor de sobra. A lava, menos densa, sobe como na vida real (é assim que nascem os vulcões), mas esfria e solidifica perto da superfície.
 
@@ -132,16 +140,16 @@ A parte cara da simulação é o laço em Python que move as partículas uma a u
 - **Pula partículas presas.** A cada tick o jogo calcula de uma vez, com NumPy, quais partículas não têm nenhum vizinho vazio ou atravessável numa direção para onde poderiam ir. Essas partículas são puladas: no interior de um planeta, isso vale para quase todas. Quando uma partícula sai do lugar, as vizinhas são "acordadas" no mesmo tick, para que um bloco caindo continue caindo inteiro. Dá para desligar com `SKIP_STUCK = False` (há testes que comparam os dois modos).
 - **Estruturas nativas do Python no laço.** A grade ganha uma borda de "parede" e é achatada (cada célula vira um índice), material e estado ficam em `bytearray`, e energia e temperatura não são trocadas a cada passo: o laço só registra de onde veio cada célula, e no fim os arrays são reordenados de uma vez com NumPy.
 - **Só onde há matéria.** Gravidade, pressão, calor e estados só fazem conta no retângulo que contém a matéria densa. O gás rarefeito longe dos planetas sente a gravidade pela aproximação de monopolo (o planeta inteiro como um ponto no centro de massa) e mantém a temperatura que tinha. Com isso, o custo acompanha o tamanho dos planetas, não o da grade.
-- **O que muda devagar não é recalculado todo tick.** A gravidade é recalculada a cada 2 ticks e a pressão a cada 4. Cada partícula lembra onde estava quando o campo foi calculado e desconta a própria atração daquele lugar, para não ser puxada de volta pela própria "sombra".
-- **Metade do gás por tick.** A cada tick, só metade das partículas de gás (sorteada) se move. A forma da atmosfera não depende da velocidade, só da disputa entre agitação e gravidade.
+- **O que muda devagar não é recalculado todo tick.** A gravidade é recalculada a cada 3 ticks e a pressão a cada 4. Cada partícula lembra onde estava quando o campo foi calculado e desconta a própria atração daquele lugar, para não ser puxada de volta pela própria "sombra".
+- **Parte do gás por tick.** A cada tick, só 35% das partículas de gás (sorteadas) se movem. A forma da atmosfera não depende da velocidade, só da disputa entre agitação e gravidade.
 
-Para medir, há um benchmark com quatro cenários (planeta equilibrado, nuvem de poeira desabando, planeta grande e planeta vivo com atmosfera):
+Para medir, há um benchmark com quatro cenários (planeta equilibrado, nuvem de poeira desabando, planeta grande e o planeta de exemplo):
 
 ```bash
 python scripts/benchmark.py
 ```
 
-O pior caso é uma nuvem de poeira espalhada pela tela inteira, com milhares de partículas caindo ao mesmo tempo.
+O custo cresce com o número de partículas. Os casos mais pesados são o planeta de exemplo (~30 mil partículas; o tamanho dele é `EARTH_SIZE` em `planets.py`) e uma nuvem de poeira espalhada pela tela inteira, com milhares de partículas caindo ao mesmo tempo.
 
 Os parâmetros ficam no topo de `simulation.py` (gravidade, calor, gás, química e biologia) e em `particles.py` (materiais, incluindo calor radioativo e efeito da pressão de cada um).
 
@@ -156,7 +164,7 @@ python -m pytest tests
 As imagens do topo são geradas por um script, sem abrir janela:
 
 ```bash
-python scripts/screenshot.py screenshots 2500 1 vivo
+python scripts/screenshot.py screenshots 300 1 terra
 ```
 
-Os planetas disponíveis são `normal`, `grande` e `vivo`.
+Os planetas disponíveis estão em `planets.py`: `terra` (o de exemplo), `normal` e `grande`.

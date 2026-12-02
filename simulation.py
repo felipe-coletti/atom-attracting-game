@@ -60,28 +60,31 @@ SKIP_STUCK = True          # pula partículas que não têm para onde ir (ver Wo
 # calculados. Precisa ser maior que o máximo de passos de uma partícula num
 # tick (gás muito quente: 1,5 × 3 = 4,5).
 MOVE_MARGIN = 6
+# Distância (células) até uma partícula móvel para que uma partícula presa entre
+# no laço de movimento: só elas podem ser acordadas neste tick. Um bloco caindo
+# de até ~WAKE_RADIUS camadas de espessura cai inteiro de uma vez.
+WAKE_RADIUS = 4
 # Folga em volta da matéria densa onde calor e estados são calculados: cobre a
 # atmosfera próxima. O gás mais longe que isso é rarefeito e mantém a
 # temperatura que tinha.
 HEAT_MARGIN = 12
 PRESSURE_EVERY = 4         # a cada quantos ticks a profundidade (pressão) é recalculada
-GRAVITY_EVERY = 2          # a cada quantos ticks o campo gravitacional é recalculado
+GRAVITY_EVERY = 3          # a cada quantos ticks o campo gravitacional é recalculado
 # Agitação térmica dos gases contra a gravidade: a cada passo, um gás anda numa
 # direção aleatória com chance A·T / (A·T + |g|), e senão desce. Onde a
 # gravidade é fraca (planetas pequenos) ele se espalha e escapa pela borda do
 # mundo; num planeta grande, a atmosfera fica presa. Como a fuga de Jeans.
 GAS_AGITATION = 40.0
-GAS_STEP_FRACTION = 0.5    # fração das partículas de gás que se movem a cada tick
+GAS_STEP_FRACTION = 0.35   # fração das partículas de gás que se movem a cada tick
 RIGID_SLIDE = 0.15         # chance de um sólido rígido escorregar pela diagonal (tombar)
 MAX_TEMP = 6000.0
 
 # ---- química e biologia (World.react) -----------------------------------------
 # Chances por tick: as transformações levam alguns segundos, não um instante.
 DISSOLVE_CHANCE = 0.05     # sal encostado em água doce: os dois viram água salgada
-GERMINATE_CHANCE = 0.02    # semente pousada na terra ou boiando, com céu livre acima
+GERMINATE_CHANCE = 0.02    # semente pousada na terra, com céu livre acima
 GERMINATE_TEMP = (275.0, 320.0)
-LAND_PLANT_SIZE = (6, 14)  # células que uma planta na terra pode crescer
-ALGAE_SIZE = (1, 3)        # ... e uma alga boiando
+LAND_PLANT_SIZE = (6, 14)  # células que uma planta pode crescer
 GROW_CHANCE = 0.03
 GROW_TEMP = (260.0, 330.0)
 BRANCH_CHANCE = 0.15       # chance de a ponta continuar crescendo e abrir um galho
@@ -124,6 +127,7 @@ for _id, _m in MATERIALS.items():
         _SPEED_TAB[_id * 3 + _s] = _m.phase(_s).speed
 for _s in (SOLID, LIQUID, GAS):
     _DENS_TAB[WALL * 3 + _s] = math.inf
+    _RIGID_TAB[WALL * 3 + _s] = True  # a borda do mundo apoia camadas de rocha
 
 # Direções que uma partícula tenta, em ordem, dada a direção d da gravidade e
 # o lado sorteado: rígidos só tentam d; quem escorrega tenta também as
@@ -254,22 +258,45 @@ class GravityField:
         return fx, fy, p
 
 
+def _dilate(mask: np.ndarray, radius: int) -> np.ndarray:
+    """Expande a máscara `radius` células em todas as direções (vizinhança de 8)."""
+    out = mask.copy()
+    for _ in range(radius):
+        grown = out.copy()
+        grown[1:] |= out[:-1]
+        grown[:-1] |= out[1:]
+        out = grown.copy()
+        out[:, 1:] |= grown[:, :-1]
+        out[:, :-1] |= grown[:, 1:]
+    return out
+
+
 def depth_map(filled: np.ndarray) -> np.ndarray:
     """Profundidade de cada célula: 0 na superfície, +1 a cada camada para dentro.
 
     Calculada por erosões sucessivas (remove a camada exposta ao vácuo, conta,
-    repete). As bordas do mundo contam como parede, não como vácuo.
+    repete). As erosões alternam a vizinhança de 4 (lados) e a de 8 (com as
+    diagonais): só com uma delas as camadas sairiam em losangos ou quadrados;
+    alternando, saem octógonos, bem mais perto de círculos. As bordas do mundo
+    contam como parede, não como vácuo.
     """
     depth = np.zeros(filled.shape, dtype=np.int32)
     cur = filled.copy()
     padded = np.ones((filled.shape[0] + 2, filled.shape[1] + 2), dtype=bool)
     inner = padded[1:-1, 1:-1]
+    diagonal = False
     while True:
         inner[...] = cur
         cur &= padded[:-2, 1:-1]
         cur &= padded[2:, 1:-1]
         cur &= padded[1:-1, :-2]
         cur &= padded[1:-1, 2:]
+        if diagonal:
+            cur &= padded[:-2, :-2]
+            cur &= padded[2:, 2:]
+            cur &= padded[:-2, 2:]
+            cur &= padded[2:, :-2]
+        diagonal = not diagonal
         if not cur.any():
             return depth
         depth += cur
@@ -550,29 +577,24 @@ class World:
 
     def _dissolve_salt(self, box):
         """Sal encostado em água doce: os dois viram água salgada."""
-        x0, y0 = box[0].start, box[1].start
-        cells, state = self.cells[box], self.state[box]
-        salt = (cells == SALT) & (state == SOLID)
-        if not salt.any():
+        xs, ys = np.nonzero(self.cells[box] == SALT)
+        if len(xs) == 0:
             return
+        xs, ys = xs + box[0].start, ys + box[1].start
+        solid = self.state[xs, ys] == SOLID
+        xs, ys = xs[solid], ys[solid]
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            water = (cells == WATER) & (state == LIQUID)
-            w, h = cells.shape
-            # Pares (sal em p, água em p + d) dentro do recorte.
-            sx = slice(max(-dx, 0), w - max(dx, 0))
-            sy = slice(max(-dy, 0), h - max(dy, 0))
-            nx = slice(max(dx, 0), w - max(-dx, 0))
-            ny = slice(max(dy, 0), h - max(-dy, 0))
-            pairs = salt[sx, sy] & water[nx, ny]
-            pairs &= self.np_rng.random(pairs.shape) < DISSOLVE_CHANCE
-            px, py = np.nonzero(pairs)
-            if len(px) == 0:
-                continue
-            ax, ay = px + sx.start + x0, py + sy.start + y0   # sal
-            bx, by = px + nx.start + x0, py + ny.start + y0   # água
+            nx, ny = xs + dx, ys + dy
+            inside = (nx >= 0) & (nx < self.width) & (ny >= 0) & (ny < self.height)
+            nx, ny = np.clip(nx, 0, self.width - 1), np.clip(ny, 0, self.height - 1)
+            pairs = (inside & (self.cells[nx, ny] == WATER) & (self.state[nx, ny] == LIQUID)
+                     & (self.cells[xs, ys] == SALT)
+                     & (self.np_rng.random(len(xs)) < DISSOLVE_CHANCE))
+            # Cada água dissolve um grão só por vez.
+            _, first = np.unique(nx[pairs] * self.height + ny[pairs], return_index=True)
+            ax, ay = xs[pairs][first], ys[pairs][first]
             self._convert(ax, ay, BRINE)
-            self._convert(bx, by, BRINE)
-            salt = (cells == SALT) & (state == SOLID)
+            self._convert(nx[pairs][first], ny[pairs][first], BRINE)
 
     def _separate_brine(self, box):
         """Água salgada que ferveu se separa em vapor e cristais de sal."""
@@ -611,8 +633,8 @@ class World:
             self._compute_fields()
         x0, y0 = box[0].start, box[1].start
 
-        # Germinação: semente pousada na terra (vira planta) ou boiando na água
-        # (vira alga), com céu livre acima e temperatura amena.
+        # Germinação: semente pousada na terra, com céu livre acima (vácuo ou
+        # gás) e temperatura amena. Debaixo d'água ela fica dormente.
         for x, y in self._lucky(box, self.cells[box] == SEED, GERMINATE_CHANCE):
             x, y = x + x0, y + y0
             if not GERMINATE_TEMP[0] <= self.temp[x, y] <= GERMINATE_TEMP[1]:
@@ -623,15 +645,10 @@ class World:
             below = self._cell(x, y, d)
             if below is None:
                 continue
-            m, st = self.cells[below], self.state[below]
-            if m == DIRT and st == SOLID:
-                size = LAND_PLANT_SIZE
-            elif m in (WATER, BRINE) and st == LIQUID:
-                size = ALGAE_SIZE
-            else:
+            if self.cells[below] != DIRT or self.state[below] != SOLID:
                 continue
             self._convert(np.array([x]), np.array([y]), PLANT, SOLID)
-            self.life[x, y] = self.rng.randint(*size)
+            self.life[x, y] = self.rng.randint(*LAND_PLANT_SIZE)
 
         # Crescimento: a ponta da planta (life > 0) cresce para cima, às vezes
         # torta, e às vezes abre um galho.
@@ -767,19 +784,27 @@ class World:
         # abrindo espaço para quem vem de cima (como o Falling Sand processa
         # de baixo para cima).
         xs, ys = np.nonzero(cells)
-        order = np.argsort(pot[xs, ys])
-        xs, ys = xs[order], ys[order]
-        flat = (xs + 1) * hp + (ys + 1)
-        order_l = flat.tolist()
         st_p = state_grid[xs, ys]
         if SKIP_STUCK:
-            mobile = self._mobile(cells, state_grid, flat, angle[xs, ys], st_p)
+            mobile = self._mobile(cells, state_grid, (xs + 1) * hp + (ys + 1),
+                                  angle[xs, ys], st_p)
+            # Só uma fração do gás se move a cada tick (o gás é a maior parte do
+            # trabalho numa atmosfera, e a forma dela não depende da velocidade).
+            gas = st_p == GAS
+            mobile[gas] &= self.np_rng.random(int(gas.sum())) < GAS_STEP_FRACTION
+            # Entram no laço as partículas móveis e as que estão perto delas
+            # (WAKE_RADIUS): só essas podem ser acordadas neste tick por alguém
+            # que saiu do lugar. As demais ficam de fora sem nem ser visitadas.
+            near = np.zeros(cells.shape, dtype=bool)
+            near[xs[mobile], ys[mobile]] = True
+            near = _dilate(near, WAKE_RADIUS)
+            keep = near[xs, ys]
+            xs, ys, mobile = xs[keep], ys[keep], mobile[keep]
         else:
-            mobile = np.ones(len(order_l), dtype=bool)
-        # Só uma fração do gás se move a cada tick (o gás é a maior parte do
-        # trabalho numa atmosfera, e a forma dela não depende da velocidade).
-        gas = st_p == GAS
-        mobile[gas] &= self.np_rng.random(int(gas.sum())) < GAS_STEP_FRACTION
+            mobile = np.ones(len(xs), dtype=bool)
+        order = np.argsort(pot[xs, ys])
+        xs, ys, mobile = xs[order], ys[order], mobile[order]
+        order_l = ((xs + 1) * hp + (ys + 1)).tolist()
         mobile_l = mobile.tolist()
 
         # src: de qual célula veio o conteúdo de cada célula.
@@ -795,6 +820,22 @@ class World:
         powder_l, melt_l, boil_l = _POWDER, _MELT_L, _BOIL_L
         rand = self.rng.random
         atan2, floor, eighth = math.atan2, math.floor, EIGHTH
+        east, west, south, north = offs[0], offs[4], offs[2], offs[6]
+
+        def supported(i, d):
+            """Sólido rígido apoiado dos lados por outros sólidos rígidos (ou
+            pela borda do mundo), em relação à gravidade d: com gravidade
+            vertical, os lados são leste e oeste; horizontal, norte e sul;
+            diagonal, vale qualquer um dos pares."""
+            if d & 2 == 0 or d & 1:  # d = 0, 4 (horizontal) ou diagonal
+                if (rigid_tab[cb[i + north] * 3 + sb[i + north]]
+                        and rigid_tab[cb[i + south] * 3 + sb[i + south]]):
+                    return True
+            if d & 2 or d & 1:       # d = 2, 6 (vertical) ou diagonal
+                if (rigid_tab[cb[i + east] * 3 + sb[i + east]]
+                        and rigid_tab[cb[i + west] * 3 + sb[i + west]]):
+                    return True
+            return False
         fall_heat, agitation, rigid_slide = FALL_HEAT, GAS_AGITATION, RIGID_SLIDE
         skip = SKIP_STUCK
         any_move = False
@@ -823,6 +864,7 @@ class World:
             if rand() < speed - steps:
                 steps += 1
             my_d = dens_tab[key]
+            my_rigid = rigid_tab[key]
             start = i
             if st == GAS:
                 heat = agitation * temp_l[src[i]]
@@ -875,12 +917,19 @@ class World:
                     # Afunda no que é menos denso (só na direção da força, não de
                     # lado). Sólidos rígidos só são atravessados por líquidos:
                     # terra não passa por uma planta enterrada, mas a água faz
-                    # o gelo e as algas boiarem.
+                    # o gelo boiar. Um sólido rígido apoiado dos dois lados por
+                    # outros sólidos rígidos (uma camada de rocha) se sustenta
+                    # como um arco: não afunda no que está embaixo. E um sólido
+                    # rígido assentado sobre rocha não tomba de lado para dentro
+                    # de um líquido ou pó (a parede de um bolsão fica de pé).
                     if k < 3 and not moved[j]:
                         ts = sb[j]
                         tkey = t * 3 + ts
                         od = dens_tab[tkey]
-                        if od < my_d and (st == LIQUID or not rigid_tab[tkey]):
+                        if od < my_d and (st == LIQUID or not rigid_tab[tkey]) and not (
+                                my_rigid and (supported(i, d) or (
+                                    c != d and rigid_tab[cb[i + offs[d]] * 3
+                                                         + sb[i + offs[d]]]))):
                             cb[j], sb[j], cb[i], sb[i] = m, st, t, ts
                             src[i], src[j] = src[j], src[i]
                             gains[src[j]] += fall_heat * my_d * (pot_l[i] - pot_l[j])
