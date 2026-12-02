@@ -1,7 +1,8 @@
 """Gera um planeta em equilíbrio e salva capturas da tela do jogo.
 
-Uso: python scripts/screenshot.py [pasta] [ticks] [semente]
-Padrão: screenshots 1500 1 (gera screenshots/planet.png e screenshots/planet-temperature.png).
+Uso: python scripts/screenshot.py [pasta] [ticks] [semente] [tamanho]
+Padrão: screenshots 1500 1 normal (gera screenshots/planet.png e
+screenshots/planet-temperature.png). Tamanhos: normal, grande.
 """
 import os
 import sys
@@ -17,12 +18,18 @@ import main  # noqa: E402
 from particles import BASALT, DIRT, IRON, LIQUID, OBSIDIAN, SAND, WATER  # noqa: E402
 from simulation import World  # noqa: E402
 
-args = sys.argv[1:] + ["screenshots", "1500", "1"][len(sys.argv) - 1:]
-out, ticks, seed = args[0], int(args[1]), int(args[2])
+args = sys.argv[1:] + ["screenshots", "1500", "1", "normal"][len(sys.argv) - 1:]
+out, ticks, seed, size = args[0], int(args[1]), int(args[2]), args[3]
 CX, CY = main.GRID_W // 2, main.GRID_H // 2
-# Camadas (material, raio externo em células, densidade do pincel).
-LAYERS = [(IRON, 21, 1.0), (BASALT, 26, 1.0), (SAND, 31, 1.0), (DIRT, 35, 1.0), (WATER, 47, 0.9)]
-R_SOLID = 35            # raio do corpo rochoso (sem o oceano)
+# Camadas (material, raio externo em células, densidade do pincel) e raio do
+# corpo rochoso (sem o oceano), por tamanho de planeta.
+PLANETS = {
+    "normal": ([(IRON, 21, 1.0), (BASALT, 26, 1.0), (SAND, 31, 1.0), (DIRT, 35, 1.0),
+                (WATER, 47, 0.9)], 35),
+    "grande": ([(IRON, 28, 1.0), (BASALT, 40, 1.0), (SAND, 48, 1.0), (DIRT, 54, 1.0),
+                (WATER, 66, 0.9)], 54),
+}
+LAYERS, R_SOLID = PLANETS[size]
 CORE_TEMP = 2900        # K no centro; cai em parábola até a superfície
 SURFACE_TEMP = 300
 
