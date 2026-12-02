@@ -3,6 +3,7 @@ import random
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -322,22 +323,29 @@ def test_obsidian_floats_on_basalt():
     assert DENSITY[OBSIDIAN, SOLID] < DENSITY[BASALT, SOLID]
 
 
-def test_rocks_sink_in_sand_and_sand_sinks_in_water():
-    sand = DENSITY[SAND, SOLID]
-    assert DENSITY[OBSIDIAN, SOLID] > sand and DENSITY[BASALT, SOLID] > sand
-    assert DENSITY[WATER, LIQUID] < sand
+def test_rocks_sink_in_powders_and_powders_sink_in_water():
+    for powder in (SAND, DIRT):
+        p = DENSITY[powder, SOLID]
+        assert DENSITY[OBSIDIAN, SOLID] > p and DENSITY[BASALT, SOLID] > p
+        assert DENSITY[WATER, LIQUID] < p
 
 
-def test_obsidian_sinks_through_sand():
+@pytest.mark.parametrize("rock", [OBSIDIAN, BASALT], ids=["obsidiana", "basalto"])
+@pytest.mark.parametrize("powder", [SAND, DIRT], ids=["areia", "terra"])
+def test_rock_sinks_through_powder(rock, powder):
     w = World(30, 60, seed=19)
     w.paint(15, 55, BASALT, radius=4)          # "chão" que atrai tudo para baixo
     for y in range(30, 51):
         for x in range(8, 23):
-            w.paint(x, y, SAND)
+            w.paint(x, y, powder)
     w.erase(15, 32)
-    w.paint(15, 32, OBSIDIAN)
+    w.paint(15, 32, rock, temp=ROOM_TEMP)
     start = 32
     for _ in range(150):
         w.step()
-    ys = np.nonzero(w.cells == OBSIDIAN)[1]
-    assert len(ys) == 1 and ys[0] > start + 5
+    ys = [y for x, y in zip(*np.nonzero(w.cells == rock)) if y < 51 or rock != BASALT]
+    if rock == BASALT:
+        # O grão de basalto se junta ao chão: basta não ter ficado lá em cima.
+        assert not any(y <= start + 5 for y in ys)
+    else:
+        assert len(ys) == 1 and ys[0] > start + 5
