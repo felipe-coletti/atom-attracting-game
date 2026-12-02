@@ -88,7 +88,8 @@ _ROCK_VAPOR = _gas("Vapor de rocha", (180, 140, 130), 0.25)
 MATERIALS: dict[int, Material] = {
     SAND: Material(
         "Areia", **_SILICA, powder=True, freezes_into=GLASS,
-        solid=Phase("Areia", (220, 190, 110), 2.6, 1.0, 1.9, 0.08),
+        # Densidade do monte de areia (grãos + ar entre eles), não do grão de quartzo (2,65).
+        solid=Phase("Areia", (220, 190, 110), 1.6, 1.0, 1.9, 0.08),
         liquid=Phase("Areia derretida", (255, 140, 40), 2.3, 0.5, 2.3, 0.1),
         gas=_gas("Vapor de sílica", (250, 220, 180), 0.2),
     ),

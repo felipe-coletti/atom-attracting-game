@@ -320,3 +320,24 @@ def test_molten_dirt_freezes_into_rock(monkeypatch):
 
 def test_obsidian_floats_on_basalt():
     assert DENSITY[OBSIDIAN, SOLID] < DENSITY[BASALT, SOLID]
+
+
+def test_rocks_sink_in_sand_and_sand_sinks_in_water():
+    sand = DENSITY[SAND, SOLID]
+    assert DENSITY[OBSIDIAN, SOLID] > sand and DENSITY[BASALT, SOLID] > sand
+    assert DENSITY[WATER, LIQUID] < sand
+
+
+def test_obsidian_sinks_through_sand():
+    w = World(30, 60, seed=19)
+    w.paint(15, 55, BASALT, radius=4)          # "chão" que atrai tudo para baixo
+    for y in range(30, 51):
+        for x in range(8, 23):
+            w.paint(x, y, SAND)
+    w.erase(15, 32)
+    w.paint(15, 32, OBSIDIAN)
+    start = 32
+    for _ in range(150):
+        w.step()
+    ys = np.nonzero(w.cells == OBSIDIAN)[1]
+    assert len(ys) == 1 and ys[0] > start + 5
