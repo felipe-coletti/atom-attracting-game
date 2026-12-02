@@ -14,14 +14,14 @@ import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
 import main  # noqa: E402
-from particles import IRON, LIQUID, SAND, STONE, WATER  # noqa: E402
+from particles import BASALT, IRON, LIQUID, OBSIDIAN, SAND, WATER  # noqa: E402
 from simulation import World  # noqa: E402
 
 args = sys.argv[1:] + ["screenshots", "1500", "1"][len(sys.argv) - 1:]
 out, ticks, seed = args[0], int(args[1]), int(args[2])
 CX, CY = main.GRID_W // 2, main.GRID_H // 2
 # Camadas (material, raio externo em células, densidade do pincel).
-LAYERS = [(IRON, 21, 1.0), (STONE, 26, 1.0), (SAND, 35, 1.0), (WATER, 47, 0.9)]
+LAYERS = [(IRON, 21, 1.0), (BASALT, 26, 1.0), (SAND, 35, 1.0), (WATER, 47, 0.9)]
 R_SOLID = 35            # raio do corpo rochoso (sem o oceano)
 CORE_TEMP = 2900        # K no centro; cai em parábola até a superfície
 SURFACE_TEMP = 300
@@ -67,11 +67,12 @@ t0 = time.time()
 for i in range(ticks):
     w.step()
 o = w.cells == WATER
-st = w.cells == STONE
+st = w.cells == BASALT
 print(f"{ticks} ticks em {time.time() - t0:.0f}s | água sól/líq/gás:",
       [int(np.sum(w.state[o] == s)) for s in range(3)],
       "| lava:", int(np.sum(w.state[st] == LIQUID)),
-      "| ferro líquido:", int(np.sum(w.state[w.cells == IRON] == LIQUID)))
+      "| ferro líquido:", int(np.sum(w.state[w.cells == IRON] == LIQUID)),
+      "| obsidiana:", int(np.sum(w.cells == OBSIDIAN)))
 
 # Cursor sobre o oceano, para a barra inferior mostrar uma célula de água.
 xs, ys = np.nonzero(o & (w.state == LIQUID))
@@ -84,7 +85,7 @@ screen = pygame.Surface((main.GRID_W * main.CELL, main.GRID_H * main.CELL + main
 font = pygame.font.Font(None, 20)
 grid = pygame.Surface((main.GRID_W, main.GRID_H))
 for name, temp_view in (("planet.png", False), ("planet-temperature.png", True)):
-    main.draw(screen, font, grid, w, tool=1, radius=0, mouse=mouse,
+    main.draw(screen, font, grid, w, tool=2, radius=0, mouse=mouse,
               temp_view=temp_view, paused=False, fps=60)
     pygame.image.save(screen, os.path.join(out, name))
 print("salvo em", out)

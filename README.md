@@ -19,8 +19,10 @@ python main.py
 
 | Tecla / mouse | Ação |
 |---|---|
-| `1` – `7` | Areia, Água, Gelo, Pedra, Lava, Ferro, Vidro |
-| `8` / `9` | Esquentar / esfriar partículas (`Shift` = 5x mais rápido) |
+| `1` – `7` | Elementos: Areia, Terra, Água, Basalto, Obsidiana, Vidro, Ferro |
+| `Q` / `E` | Ferramentas de esfriar / esquentar partículas (`Shift` = 5x mais rápido) |
+| `↑` / `↓` | Temperatura do pincel: em quantos K os elementos são pintados (50 K por toque, `Shift` = 500 K) |
+| `R` | Volta a temperatura do pincel para 293 K (20 °C) |
 | `[` / `]` | Diminui / aumenta a temperatura do espaço (10 K por toque) |
 | Botão esquerdo | Usa a ferramenta selecionada |
 | Botão direito | Apaga |
@@ -29,7 +31,7 @@ python main.py
 | `Espaço` | Pausa |
 | `C` | Limpa a tela |
 
-A barra inferior mostra, para a célula sob o cursor, o material, o estado, a temperatura (K e °C), o ponto de fusão já ajustado pela pressão e a profundidade, além da temperatura do espaço.
+A temperatura do pincel define o estado em que o elemento nasce: água a 250 K vira gelo, basalto a 1600 K vira lava, e assim por diante. A barra inferior mostra a temperatura do pincel e o estado resultante. Ela também mostra, para a célula sob o cursor, o material, o estado, a temperatura (K e °C), o ponto de fusão já ajustado pela pressão e a profundidade, além da temperatura do espaço.
 
 ## Materiais
 
@@ -39,9 +41,13 @@ Todas as temperaturas estão em **kelvin** e seguem os valores reais.
 |---|---|---|---|
 | Areia (quartzo) | 1986 K | 2503 K | Sólido em pó (escorrega). **Areia derretida que esfria vira vidro.** |
 | Água | 273 K | 373 K | O gelo é menos denso que a água e boia. |
-| Pedra (basalto) | 1473 K | 2773 K | A pedra líquida é a lava. |
+| Terra | 1473 K | 2773 K | Sólido em pó, leve. Derretida vira lava. |
+| Basalto | 1473 K | 2773 K | A rocha dos planetas. O basalto líquido é a lava. |
+| Obsidiana | 1473 K | 2773 K | Vidro vulcânico, menos denso que o basalto. Derretida vira lava. |
 | Ferro | 1811 K | 3134 K | Muito denso (vai para o núcleo) e ótimo condutor de calor. |
 | Vidro (sílica) | 1986 K | 2503 K | |
+
+**Lava que esfria devagar vira basalto; lava que esfria rápido vira obsidiana.** É o que acontece na natureza: a obsidiana se forma quando a lava esfria rápido demais para cristalizar. No jogo, "rápido" é perder mais de `QUENCH_RATE` J num tick, o que acontece quando a lava toca água, fica exposta ao vácuo ou recebe a ferramenta de esfriar. A lava que esfria aos poucos no fundo do planeta vira basalto. Vale para qualquer lava, venha ela de basalto, obsidiana ou terra derretidos.
 
 A capacidade térmica e o calor latente da água são os reais. Os das rochas e metais têm a ordem de grandeza real, mas o calor latente de vaporização deles foi reduzido para dar para fervê-los no jogo.
 
@@ -84,7 +90,7 @@ sólido ── fusão (T parada, absorve L_f) ── líquido ── ebulição 
 
 Num planeta grande, o resultado é um equilíbrio: núcleo de ferro quente mas sólido, manto com um pouco de lava aparecendo e sumindo, e oceano com **água nos três estados ao mesmo tempo** (vapor perto das rochas quentes, oceano líquido e gelo por cima). A lava, menos densa, sobe como na vida real (é assim que nascem os vulcões), mas esfria e solidifica perto da superfície. Planetas pequenos viram bolas de gelo. A temperatura do espaço começa em 3 K, como no espaço real, e pode ser ajustada com `[` e `]`.
 
-Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIATION`, `RADIOGENIC_SCALE`, `FALL_HEAT`, `GAS_RANDOMNESS`, `RIGID_SLIDE`) e em `particles.py` (materiais, incluindo calor radioativo e efeito da pressão de cada um).
+Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIATION`, `RADIOGENIC_SCALE`, `FALL_HEAT`, `QUENCH_RATE`, `GAS_RANDOMNESS`, `RIGID_SLIDE`) e em `particles.py` (materiais, incluindo calor radioativo e efeito da pressão de cada um).
 
 ## Testes
 

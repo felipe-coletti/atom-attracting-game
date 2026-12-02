@@ -3,7 +3,8 @@ import numpy as np
 import pygame
 
 from particles import (
-    COLOR, EMPTY, GLASS, IRON, MATERIALS, ROOM_TEMP, SAND, SOLID, STATE_NAMES, STONE, WATER,
+    BASALT, COLOR, DIRT, EMPTY, GLASS, IRON, MATERIALS, OBSIDIAN, ROOM_TEMP, SAND, SOLID,
+    STATE_NAMES, WATER, state_for,
 )
 from simulation import World
 
@@ -13,23 +14,29 @@ HUD_H = 46
 FPS = 60
 HEAT_RATE = 40          # kelvin por frame com a ferramenta de esquentar/esfriar
 SPACE_STEP = 10         # kelvin por toque em [ ou ]
+PAINT_STEP = 50         # kelvin por toque nas setas (Shift: 10x)
+MAX_PAINT_TEMP = 5000
 SPACE_COLOR = (15, 15, 25)
 
-# (tecla, rótulo, material ou ação, temperatura inicial em K)
-TOOLS = [
-    (pygame.K_1, "1 Areia", SAND, ROOM_TEMP),
-    (pygame.K_2, "2 Água", WATER, ROOM_TEMP),
-    (pygame.K_3, "3 Gelo", WATER, 243),
-    (pygame.K_4, "4 Pedra", STONE, ROOM_TEMP),
-    (pygame.K_5, "5 Lava", STONE, 1600),
-    (pygame.K_6, "6 Ferro", IRON, ROOM_TEMP),
-    (pygame.K_7, "7 Vidro", GLASS, ROOM_TEMP),
-    (pygame.K_8, "8 Esquentar", "heat", None),
-    (pygame.K_9, "9 Esfriar", "cool", None),
+# Números escolhem elementos; Q e E, as ferramentas de temperatura.
+# (tecla, rótulo, material ou ação)
+ELEMENTS = [
+    (pygame.K_1, "1 Areia", SAND),
+    (pygame.K_2, "2 Terra", DIRT),
+    (pygame.K_3, "3 Água", WATER),
+    (pygame.K_4, "4 Basalto", BASALT),
+    (pygame.K_5, "5 Obsidiana", OBSIDIAN),
+    (pygame.K_6, "6 Vidro", GLASS),
+    (pygame.K_7, "7 Ferro", IRON),
 ]
+TEMPERATURE_TOOLS = [
+    (pygame.K_q, "Q Esfriar", "cool"),
+    (pygame.K_e, "E Esquentar", "heat"),
+]
+TOOLS = ELEMENTS + TEMPERATURE_TOOLS
 
-HELP = ("Esq: usar  Dir: apagar  Roda: pincel  Shift: 5x calor  "
-        "[ ]: temp. do espaço  T: temperatura  Espaço: pausar  C: limpar")
+HELP = ("Esq: usar  Dir: apagar  Roda: tamanho  Cima/Baixo: temp. (Shift 10x)  R: 293 K  "
+        "[ ]: espaço  T: visão  Espaço: pausa  C: limpa")
 
 
 def material_colors(world: World) -> np.ndarray:
@@ -71,8 +78,25 @@ def describe_cell(world: World, gx: int, gy: int) -> str:
             f"fusão {world.melt[gx, gy]:.0f} K, profundidade {world.depth[gx, gy]})")
 
 
+def tools_line(tool: int, paint_temp: float) -> str:
+    """Primeira linha da barra: elementos, ferramentas de temperatura e o pincel."""
+    def label(i, text):
+        return f">{text}<" if i == tool else text
+
+    elements = "  ".join(label(i, t[1]) for i, t in enumerate(ELEMENTS))
+    temps = "  ".join(label(len(ELEMENTS) + i, t[1]) for i, t in enumerate(TEMPERATURE_TOOLS))
+    action = TOOLS[tool][2]
+    if isinstance(action, str):
+        brush = f"Shift: 5x ({HEAT_RATE} K/frame)"
+    else:
+        state = STATE_NAMES[state_for(action, paint_temp)]
+        brush = f"pincel: {paint_temp:.0f} K ({state})"
+    return f"{elements}  |  {temps}  |  {brush}"
+
+
 def draw(screen, font, grid_surface, world: World, tool: int, radius: int,
-         mouse: tuple[int, int], temp_view: bool, paused: bool, fps: float):
+         mouse: tuple[int, int], temp_view: bool, paused: bool, fps: float,
+         paint_temp: float = ROOM_TEMP):
     """Desenha a grade, o pincel e a barra inferior."""
     mx, my = mouse
     gx, gy = mx // CELL, my // CELL
@@ -82,8 +106,7 @@ def draw(screen, font, grid_surface, world: World, tool: int, radius: int,
     screen.blit(pygame.transform.scale(grid_surface, (GRID_W * CELL, GRID_H * CELL)), (0, 0))
     pygame.draw.circle(screen, (200, 200, 200), (mx, my), max(1, radius * CELL), 1)
 
-    tools_txt = "  ".join(f">{label}<" if i == tool else label
-                          for i, (_, label, *_r) in enumerate(TOOLS))
+    tools_txt = tools_line(tool, paint_temp)
     info = f"espaço: {world.space_temp:.0f} K   {world.count()} partículas  {fps:.0f} fps"
     if 0 <= gx < GRID_W and 0 <= gy < GRID_H:
         info = f"{describe_cell(world, gx, gy)}   {info}"
@@ -106,6 +129,7 @@ def main():
     grid_surface = pygame.Surface((GRID_W, GRID_H))
     tool = 0
     radius = 3
+    paint_temp = float(ROOM_TEMP)
     paused = False
     temp_view = False
 
@@ -127,6 +151,12 @@ def main():
                     world.space_temp = max(0.0, world.space_temp - SPACE_STEP)
                 elif event.key == pygame.K_RIGHTBRACKET:
                     world.space_temp = min(1000.0, world.space_temp + SPACE_STEP)
+                elif event.key in (pygame.K_UP, pygame.K_DOWN):
+                    step = PAINT_STEP * (10 if event.mod & pygame.KMOD_SHIFT else 1)
+                    step = step if event.key == pygame.K_UP else -step
+                    paint_temp = min(max(paint_temp + step, 0.0), MAX_PAINT_TEMP)
+                elif event.key == pygame.K_r:
+                    paint_temp = float(ROOM_TEMP)
                 for i, (key, *_rest) in enumerate(TOOLS):
                     if event.key == key:
                         tool = i
@@ -138,7 +168,7 @@ def main():
         gx, gy = mx // CELL, my // CELL
         inside = 0 <= gx < GRID_W and 0 <= gy < GRID_H
         if inside:
-            _, _, action, temp = TOOLS[tool]
+            action = TOOLS[tool][2]
             if buttons[0]:
                 rate = HEAT_RATE * (5 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 1)
                 if action == "heat":
@@ -146,7 +176,7 @@ def main():
                 elif action == "cool":
                     world.heat(gx, gy, -rate, radius)
                 else:
-                    world.paint(gx, gy, action, radius, density=0.5, temp=temp)
+                    world.paint(gx, gy, action, radius, density=0.5, temp=paint_temp)
             elif buttons[2]:
                 world.erase(gx, gy, radius)
 
@@ -154,7 +184,7 @@ def main():
             world.step()
 
         draw(screen, font, grid_surface, world, tool, radius, (mx, my),
-             temp_view, paused, clock.get_fps())
+             temp_view, paused, clock.get_fps(), paint_temp)
         pygame.display.flip()
         clock.tick(FPS)
 
