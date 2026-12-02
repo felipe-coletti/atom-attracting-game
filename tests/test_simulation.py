@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import simulation  # noqa: E402
 from particles import (  # noqa: E402
-    DENSITY, EMPTY, GAS, GLASS, IRON, LIQUID, ROOM_TEMP, SAND, SOLID, STONE, WATER,
+    BASALT, DENSITY, DIRT, EMPTY, GAS, GLASS, IRON, LIQUID, OBSIDIAN, ROOM_TEMP, SAND, SOLID,
+    WATER,
     energy_for, temperature_from_energy,
 )
 from simulation import GravityField, World, pairwise_force  # noqa: E402
@@ -83,7 +84,7 @@ def _no_external_heat(monkeypatch):
 
 
 def test_energy_and_temperature_round_trip():
-    for material, temp in [(WATER, 250), (WATER, 300), (WATER, 450), (STONE, 1600), (IRON, 900)]:
+    for material, temp in [(WATER, 250), (WATER, 300), (WATER, 450), (BASALT, 1600), (IRON, 900)]:
         e = energy_for(material, temp)
         t = temperature_from_energy(np.array([material]), np.array([e]))[0]
         assert abs(t - temp) < 1e-9
@@ -92,8 +93,8 @@ def test_energy_and_temperature_round_trip():
 def test_heat_diffuses_between_neighbours(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(20, 20, seed=3)
-    w.paint(10, 10, STONE, radius=4, temp=500)
-    w.paint(10, 10, STONE)  # já ocupado: não muda nada
+    w.paint(10, 10, BASALT, radius=4, temp=500)
+    w.paint(10, 10, BASALT)  # já ocupado: não muda nada
     w.heat(10, 10, 500)     # centro a 1000 K
     for _ in range(30):
         w.exchange_heat()
@@ -104,8 +105,8 @@ def test_heat_diffuses_between_neighbours(monkeypatch):
 def test_vacuum_does_not_conduct(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(10, 10, seed=5)
-    w.paint(2, 5, STONE, temp=1000)
-    w.paint(4, 5, STONE, temp=ROOM_TEMP)
+    w.paint(2, 5, BASALT, temp=1000)
+    w.paint(4, 5, BASALT, temp=ROOM_TEMP)
     w.exchange_heat()
     assert w.temp[4, 5] == ROOM_TEMP
 
@@ -113,7 +114,7 @@ def test_vacuum_does_not_conduct(monkeypatch):
 def test_diffusion_conserves_energy(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(30, 30, seed=9)
-    w.paint(15, 15, STONE, radius=8, temp=400)
+    w.paint(15, 15, BASALT, radius=8, temp=400)
     w.paint(15, 15, WATER, radius=12, temp=300)
     w.heat(15, 15, 800, radius=3)
     before = w.energy.sum()
@@ -126,9 +127,9 @@ def test_diffusion_conserves_energy(monkeypatch):
 def test_radiation_goes_towards_space_temperature(monkeypatch):
     monkeypatch.setattr(simulation, "RADIOGENIC_SCALE", 0.0)
     hot = World(10, 10, seed=4, space_temp=3)
-    hot.paint(5, 5, STONE, temp=1000)
+    hot.paint(5, 5, BASALT, temp=1000)
     cold = World(10, 10, seed=4, space_temp=600)
-    cold.paint(5, 5, STONE, temp=ROOM_TEMP)
+    cold.paint(5, 5, BASALT, temp=ROOM_TEMP)
     for _ in range(50):
         hot.exchange_heat()
         cold.exchange_heat()
@@ -138,8 +139,8 @@ def test_radiation_goes_towards_space_temperature(monkeypatch):
 
 def test_radiogenic_heat_leaves_big_bodies_hot_inside():
     w = World(60, 60, seed=6)
-    w.paint(30, 30, STONE, radius=15)
-    w.paint(5, 5, STONE)  # grão isolado
+    w.paint(30, 30, BASALT, radius=15)
+    w.paint(5, 5, BASALT)  # grão isolado
     for _ in range(300):
         w.update_pressure()
         w.exchange_heat()
@@ -150,7 +151,7 @@ def test_falling_turns_potential_energy_into_heat(monkeypatch):
     _no_external_heat(monkeypatch)
     monkeypatch.setattr(simulation, "FALL_HEAT", 0.05)
     w = World(60, 60, seed=10)
-    w.paint(30, 30, STONE, radius=20, density=0.3)  # nuvem de poeira
+    w.paint(30, 30, BASALT, radius=20, density=0.3)  # nuvem de poeira
     before = w.energy.sum()
     for _ in range(60):
         w.step()
@@ -169,9 +170,9 @@ def test_depth_map():
 def test_pressure_keeps_the_deep_interior_solid(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(40, 40, seed=11)
-    w.paint(20, 20, STONE, radius=14)
+    w.paint(20, 20, BASALT, radius=14)
     # Toda a pedra recebe energia de lava a ~1520 K (na pressão da superfície).
-    w.energy[w.cells == STONE] = energy_for(STONE, 1520, LIQUID)
+    w.energy[w.cells == BASALT] = energy_for(BASALT, 1520, LIQUID)
     w._refresh_thermal()
     assert w.state[20, 6] == LIQUID    # superfície: derrete
     assert w.state[20, 20] == SOLID    # centro: a pressão sobe a fusão
@@ -197,7 +198,7 @@ def test_states_follow_temperature_in_kelvin():
     w.paint(1, 1, WATER, temp=263)
     w.paint(3, 3, WATER, temp=323)
     w.paint(5, 5, WATER, temp=423)
-    w.paint(7, 7, STONE, temp=1600)
+    w.paint(7, 7, BASALT, temp=1600)
     assert w.state[1, 1] == SOLID
     assert w.state[3, 3] == LIQUID
     assert w.state[5, 5] == GAS
@@ -249,10 +250,73 @@ def test_ice_floats_on_water():
 
 def test_melting_point_follows_moving_particles():
     w = World(30, 30, seed=13)
-    w.paint(15, 15, STONE, radius=6)
+    w.paint(15, 15, BASALT, radius=6)
     w.paint(15, 2, WATER, radius=1)
     for _ in range(5):
         w.step()
         occ = w.cells != EMPTY
         assert (w.melt[occ & (w.cells == WATER)] == 273).all()
-        assert (w.melt[occ & (w.cells == STONE)] >= 1473).all()
+        assert (w.melt[occ & (w.cells == BASALT)] >= 1473).all()
+
+
+# ---- lava, basalto, obsidiana e terra ------------------------------------
+
+def _lava_cell(world, x, y, material=BASALT):
+    world.paint(x, y, material, temp=1500)
+    assert world.state[x, y] == LIQUID
+
+
+def test_lava_cooled_slowly_becomes_basalt(monkeypatch):
+    _no_external_heat(monkeypatch)
+    w = World(5, 5, seed=14)
+    _lava_cell(w, 2, 2)
+    for _ in range(200):                  # perde pouco calor por vez
+        w.heat(2, 2, -5)
+        if w.state[2, 2] == SOLID:
+            break
+    assert (w.cells[2, 2], w.state[2, 2]) == (BASALT, SOLID)
+
+
+def test_lava_quenched_becomes_obsidian(monkeypatch):
+    _no_external_heat(monkeypatch)
+    w = World(5, 5, seed=15)
+    _lava_cell(w, 2, 2)
+    w.heat(2, 2, -1000)                   # ferramenta de esfriar forte: esfria de uma vez
+    assert (w.cells[2, 2], w.state[2, 2]) == (OBSIDIAN, SOLID)
+
+
+def test_lava_touching_water_becomes_obsidian(monkeypatch):
+    monkeypatch.setattr(simulation, "RADIOGENIC_SCALE", 0.0)
+    monkeypatch.setattr(simulation, "FALL_HEAT", 0.0)
+    w = World(12, 12, seed=16, space_temp=ROOM_TEMP)
+    w.paint(6, 6, WATER, radius=5, temp=280)
+    w.erase(6, 6)
+    _lava_cell(w, 6, 6)
+    for _ in range(100):
+        w.update_pressure()
+        w.exchange_heat()
+        w.update_states()
+        if w.state[6, 6] == SOLID:
+            break
+    assert (w.cells[6, 6], w.state[6, 6]) == (OBSIDIAN, SOLID)
+
+
+def test_dirt_and_obsidian_melt_into_lava():
+    w = World(5, 5, seed=17)
+    w.paint(1, 1, DIRT, temp=1500)
+    w.paint(3, 3, OBSIDIAN, temp=1500)
+    for x, y in ((1, 1), (3, 3)):
+        m = simulation.MATERIALS[int(w.cells[x, y])]
+        assert w.state[x, y] == LIQUID and m.liquid.name == "Lava"
+
+
+def test_molten_dirt_freezes_into_rock(monkeypatch):
+    _no_external_heat(monkeypatch)
+    w = World(5, 5, seed=18)
+    _lava_cell(w, 2, 2, material=DIRT)
+    w.heat(2, 2, -1000)
+    assert w.cells[2, 2] in (BASALT, OBSIDIAN) and w.state[2, 2] == SOLID
+
+
+def test_obsidian_floats_on_basalt():
+    assert DENSITY[OBSIDIAN, SOLID] < DENSITY[BASALT, SOLID]

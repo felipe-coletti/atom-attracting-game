@@ -21,9 +21,11 @@ import numpy as np
 EMPTY = 0
 SAND = 1
 WATER = 2
-STONE = 3
+BASALT = 3
 IRON = 4
 GLASS = 5
+DIRT = 6
+OBSIDIAN = 7
 
 SOLID = 0
 LIQUID = 1
@@ -54,7 +56,8 @@ class Material:
     liquid: Phase
     gas: Phase
     powder: bool = False  # sólido em pó escorrega pelas diagonais; senão é rígido
-    freezes_into: int | None = None  # material em que o líquido vira ao solidificar
+    freezes_into: int | None = None  # material em que o líquido vira ao solidificar devagar
+    quench_into: int | None = None   # ... e ao solidificar rápido (padrão: o mesmo de cima)
     # Quanto a fusão e a ebulição sobem por célula de profundidade (fração do
     # valor na superfície). A pressão dificulta derreter e ferver.
     pressure_melt: float = 0.0
@@ -75,6 +78,13 @@ def _gas(name, color, density):
 _SILICA = dict(melt=1986, boil=2503, latent_fusion=380.0, latent_vapor=8000.0,
                pressure_melt=0.015, pressure_boil=0.015, radiogenic=1.9)
 
+# Rochas compartilham fusão e ebulição (basalto) e o mesmo líquido (lava),
+# para que a lava possa solidificar em qualquer uma delas sem saltos de energia.
+_ROCK = dict(melt=1473, boil=2773, latent_fusion=1100.0, latent_vapor=8000.0,
+             pressure_melt=0.015, pressure_boil=0.015)
+_LAVA = Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.05)
+_ROCK_VAPOR = _gas("Vapor de rocha", (180, 140, 130), 0.25)
+
 MATERIALS: dict[int, Material] = {
     SAND: Material(
         "Areia", **_SILICA, powder=True, freezes_into=GLASS,
@@ -91,12 +101,29 @@ MATERIALS: dict[int, Material] = {
         liquid=Phase("Água", (60, 120, 230), 1.0, 1.5, 4.2, 0.1),
         gas=_gas("Vapor", (200, 210, 230), 0.05),
     ),
-    STONE: Material(
-        "Pedra", melt=1473, boil=2773, latent_fusion=1100.0, latent_vapor=8000.0,
-        pressure_melt=0.015, pressure_boil=0.015, radiogenic=3.2,  # urânio, tório, potássio
-        solid=Phase("Pedra", (120, 120, 130), 3.0, 0.6, 2.4, 0.05),
-        liquid=Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.05),
-        gas=_gas("Vapor de rocha", (180, 140, 130), 0.25),
+    BASALT: Material(
+        "Basalto", **_ROCK, radiogenic=3.2,  # urânio, tório, potássio
+        freezes_into=BASALT, quench_into=OBSIDIAN,
+        solid=Phase("Basalto", (120, 120, 130), 3.0, 0.6, 2.4, 0.05),
+        liquid=_LAVA,
+        gas=_ROCK_VAPOR,
+    ),
+    # Vidro vulcânico: lava que esfriou rápido demais para cristalizar.
+    OBSIDIAN: Material(
+        "Obsidiana", **_ROCK, radiogenic=1.5,
+        freezes_into=BASALT, quench_into=OBSIDIAN,
+        solid=Phase("Obsidiana", (45, 35, 60), 2.4, 0.6, 2.4, 0.05),
+        liquid=_LAVA,
+        gas=_ROCK_VAPOR,
+    ),
+    # Solo: pó de rocha e minerais. Derretida vira lava, que esfria em basalto
+    # ou obsidiana.
+    DIRT: Material(
+        "Terra", **_ROCK, powder=True, radiogenic=1.0,
+        freezes_into=BASALT, quench_into=OBSIDIAN,
+        solid=Phase("Terra", (120, 85, 55), 1.5, 0.8, 1.6, 0.04),
+        liquid=_LAVA,
+        gas=_ROCK_VAPOR,
     ),
     IRON: Material(
         "Ferro", melt=1811, boil=3134, latent_fusion=1930.0, latent_vapor=12000.0,
@@ -127,6 +154,7 @@ RADIOGENIC = np.zeros(N_MATERIALS)
 LATENT_FUSION = np.zeros(N_MATERIALS)
 LATENT_VAPOR = np.zeros(N_MATERIALS)
 FREEZES_INTO = np.arange(N_MATERIALS, dtype=np.uint8)
+QUENCH_INTO = np.arange(N_MATERIALS, dtype=np.uint8)
 # Energias (J/cm³) em que começam e terminam a fusão e a ebulição.
 E_MELT_START = np.zeros(N_MATERIALS)
 E_MELT_END = np.zeros(N_MATERIALS)
@@ -139,7 +167,9 @@ for _id, _m in MATERIALS.items():
     RADIOGENIC[_id] = _m.radiogenic
     LATENT_FUSION[_id], LATENT_VAPOR[_id] = _m.latent_fusion, _m.latent_vapor
     if _m.freezes_into is not None:
-        FREEZES_INTO[_id] = _m.freezes_into
+        FREEZES_INTO[_id] = QUENCH_INTO[_id] = _m.freezes_into
+    if _m.quench_into is not None:
+        QUENCH_INTO[_id] = _m.quench_into
     for _s in (SOLID, LIQUID, GAS):
         _p = _m.phase(_s)
         DENSITY[_id, _s] = _p.density

@@ -41,7 +41,7 @@ import random
 import numpy as np
 
 from particles import (
-    BOIL, DENSITY, DIFFUSIVITY, EMPTY, FREEZES_INTO, GAS, HEAT_CAPACITY, LIQUID, MATERIALS,
+    BOIL, DENSITY, DIFFUSIVITY, EMPTY, FREEZES_INTO, GAS, HEAT_CAPACITY, LIQUID, MATERIALS, QUENCH_INTO,
     MELT, PRESSURE_BOIL, PRESSURE_MELT, RADIOGENIC, ROOM_TEMP, SOLID, energy_for, speed_for,
     state_for, state_from_energy, temperature_from_energy,
 )
@@ -51,6 +51,7 @@ SPACE_TEMP = 3.0           # K; o espaço real fica perto de 3 K. Ajustável no 
 RADIATION = 2e-9           # constante de irradiação (J por tick por lado exposto por K⁴)
 RADIOGENIC_SCALE = 1.0     # multiplica o calor radioativo de cada material
 FALL_HEAT = 0.05           # fração da energia potencial que vira calor ao cair
+QUENCH_RATE = 90.0         # J perdidos num tick acima dos quais a solidificação é "rápida"
 GAS_RANDOMNESS = 0.6       # chance de um gás andar numa direção aleatória (agitação)
 RIGID_SLIDE = 0.15         # chance de um sólido rígido escorregar pela diagonal (tombar)
 MAX_TEMP = 6000.0
@@ -156,6 +157,7 @@ class World:
         self.depth = np.zeros((width, height), dtype=np.int32)
         self.melt = np.zeros((width, height))
         self.boil = np.zeros((width, height))
+        self.cooling = np.zeros((width, height))  # J perdidos no último tick
 
     # ---- edição -------------------------------------------------------
     def _brush(self, cx: int, cy: int, radius: int):
@@ -189,11 +191,13 @@ class World:
         A energia somada é kelvin × capacidade térmica do estado atual; numa
         mudança de estado ela vai para o calor latente e a temperatura não sobe.
         """
+        self.cooling[:] = 0.0
         for x, y in self._brush(cx, cy, radius):
             m = self.cells[x, y]
             if m != EMPTY:
-                e = self.energy[x, y] + kelvin * HEAT_CAPACITY[m, self.state[x, y]]
-                self.energy[x, y] = max(0.0, e)
+                e = max(0.0, self.energy[x, y] + kelvin * HEAT_CAPACITY[m, self.state[x, y]])
+                self.cooling[x, y] = self.energy[x, y] - e
+                self.energy[x, y] = e
         self._refresh_thermal()
 
     def count(self) -> int:
@@ -262,6 +266,7 @@ class World:
         delta += RADIOGENIC_SCALE * RADIOGENIC[self.cells]
 
         delta[~occ] = 0.0
+        self.cooling = -delta
         self.energy += delta
         np.maximum(self.energy, 0.0, out=self.energy)
         self.energy[~occ] = 0.0
@@ -270,13 +275,17 @@ class World:
     def update_states(self):
         """Atualiza o estado pela energia (com calor latente).
 
-        Um líquido que solidifica pode virar outro material (areia derretida
-        que esfria vira vidro).
+        Um líquido que solidifica pode virar outro material: areia derretida
+        vira vidro, e lava vira basalto se esfriar devagar ou obsidiana se
+        esfriar rápido (perdendo mais de QUENCH_RATE J no tick, como ao tocar
+        água, o vácuo ou a ferramenta de esfriar).
         """
         occ = self.cells != EMPTY
         new_state = state_from_energy(self.cells, self.energy, self.state, self.melt, self.boil)
         freezing = occ & (self.state == LIQUID) & (new_state == SOLID)
-        self.cells[freezing] = FREEZES_INTO[self.cells[freezing]]
+        quenched = self.cooling > QUENCH_RATE
+        self.cells[freezing] = np.where(quenched[freezing], QUENCH_INTO[self.cells[freezing]],
+                                        FREEZES_INTO[self.cells[freezing]])
         self.state[occ] = new_state[occ]
         self.state[~occ] = SOLID
 
