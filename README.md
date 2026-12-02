@@ -90,7 +90,13 @@ sólido ── fusão (T parada, absorve L_f) ── líquido ── ebulição 
 
 Num planeta grande, o resultado é um equilíbrio: núcleo de ferro quente mas sólido, manto com um pouco de lava aparecendo e sumindo, e oceano com **água nos três estados ao mesmo tempo** (vapor perto das rochas quentes, oceano líquido e gelo por cima). A lava, menos densa, sobe como na vida real (é assim que nascem os vulcões), mas esfria e solidifica perto da superfície. Planetas pequenos viram bolas de gelo. A temperatura do espaço começa em 3 K, como no espaço real, e pode ser ajustada com `[` e `]`.
 
-Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIATION`, `RADIOGENIC_SCALE`, `FALL_HEAT`, `QUENCH_RATE`, `GAS_RANDOMNESS`, `RIGID_SLIDE`) e em `particles.py` (materiais, incluindo calor radioativo e efeito da pressão de cada um).
+### Desempenho
+
+A parte cara da simulação é o laço em Python que move as partículas uma a uma. Para economizar, a cada tick o jogo calcula de uma vez, com NumPy, quais partículas **estão presas**: as que não têm nenhum vizinho vazio ou mais leve numa direção para onde poderiam ir. Essas partículas são puladas. No interior de um planeta isso vale para quase todas: num planeta equilibrado com ~6.600 partículas, só ~8% entram no laço. Quando uma partícula sai do lugar, as vizinhas são "acordadas" no mesmo tick, para que um bloco caindo continue caindo inteiro.
+
+O resultado é o mesmo da simulação completa (há testes que comparam as duas), com o movimento ~4,5x mais rápido nesse planeta. Dá para desligar com `SKIP_STUCK = False`.
+
+Os parâmetros ficam no topo de `simulation.py` (`FALLOFF`, `SPACE_TEMP`, `RADIATION`, `RADIOGENIC_SCALE`, `FALL_HEAT`, `QUENCH_RATE`, `GAS_RANDOMNESS`, `RIGID_SLIDE`, `SKIP_STUCK`) e em `particles.py` (materiais, incluindo calor radioativo e efeito da pressão de cada um).
 
 ## Testes
 

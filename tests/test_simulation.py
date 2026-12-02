@@ -349,3 +349,49 @@ def test_rock_sinks_through_powder(rock, powder):
         assert not any(y <= start + 5 for y in ys)
     else:
         assert len(ys) == 1 and ys[0] > start + 5
+
+
+# ---- otimização: pular partículas presas ----------------------------------
+
+def test_mobile_mask_skips_the_inside_of_a_body():
+    w = World(40, 40, seed=20)
+    w.paint(20, 20, BASALT, radius=10)
+    w._compute_fields()
+    fx, fy, _ = w._fields
+    mobile = w.mobile_mask(fx, fy)
+    assert not mobile[20, 20]                 # centro: cercado de vizinhos iguais
+    assert mobile.sum() < 0.5 * w.count()
+    w.paint(20, 3, SAND)                      # grão solto acima do corpo
+    w._compute_fields()
+    fx, fy, _ = w._fields
+    assert w.mobile_mask(fx, fy)[20, 3]
+
+
+def test_gas_is_always_mobile():
+    w = World(10, 10, seed=21)
+    w.paint(5, 5, WATER, radius=3, temp=450)
+    w._compute_fields()
+    fx, fy, _ = w._fields
+    assert w.mobile_mask(fx, fy)[w.state == GAS].all()
+
+
+def _falling_block(seed):
+    w = World(160, 80, seed=seed)
+    w.paint(120, 40, BASALT, radius=14)
+    for x in range(72, 78):
+        for y in range(37, 43):
+            w.paint(x, y, BASALT)
+    for _ in range(15):
+        w.step()
+    xs, ys = np.nonzero((w.cells != EMPTY) & (np.indices(w.cells.shape)[0] < 104))
+    return xs.mean(), xs.std()
+
+
+def test_skipping_stuck_particles_does_not_change_falling(monkeypatch):
+    results = {}
+    for skip in (False, True):
+        monkeypatch.setattr(simulation, "SKIP_STUCK", skip)
+        results[skip] = np.mean([_falling_block(s) for s in range(4)], axis=0)
+    (x0, spread0), (x1, spread1) = results[False], results[True]
+    assert x0 > 75 and x1 > 75                # o bloco realmente caiu
+    assert abs(x0 - x1) < 0.6 and abs(spread0 - spread1) < 0.4

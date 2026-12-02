@@ -52,6 +52,7 @@ RADIATION = 2e-9           # constante de irradiação (J por tick por lado expo
 RADIOGENIC_SCALE = 1.0     # multiplica o calor radioativo de cada material
 FALL_HEAT = 0.05           # fração da energia potencial que vira calor ao cair
 QUENCH_RATE = 90.0         # J perdidos num tick acima dos quais a solidificação é "rápida"
+SKIP_STUCK = True          # pula partículas que não têm para onde ir (ver World.mobile_mask)
 GAS_RANDOMNESS = 0.6       # chance de um gás andar numa direção aleatória (agitação)
 RIGID_SLIDE = 0.15         # chance de um sólido rígido escorregar pela diagonal (tombar)
 MAX_TEMP = 6000.0
@@ -59,6 +60,11 @@ MAX_TEMP = 6000.0
 # As 8 vizinhanças, em ordem de ângulo (0°, 45°, 90°, ...).
 DIRECTIONS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 EIGHTH = math.pi / 4
+# Maior ângulo entre a gravidade e uma direção que a partícula pode tentar:
+# a direção escolhida fica a até 45° da força; sólidos tentam até ±45° a mais
+# (diagonais) e líquidos até ±90° (escorrer para o lado). Guardado como cosseno.
+MAX_ANGLE_COS = {SOLID: math.cos(math.radians(90)) - 1e-9,
+                 LIQUID: math.cos(math.radians(135)) - 1e-9}
 
 
 def pairwise_force(i, positions, masses=None, falloff=FALLOFF):
@@ -310,10 +316,19 @@ class World:
         # espaço para quem vem de cima (como o Falling Sand processa de baixo
         # para cima).
         order = np.argsort(pot[xs, ys])
+        xs, ys = xs[order].tolist(), ys[order].tolist()
         moved = np.zeros(self.cells.shape, dtype=bool)
+        if SKIP_STUCK:
+            mobile = self.mobile_mask(fx, fy)[xs, ys].tolist()
+            # Células vizinhas de onde alguém saiu (ou trocou de lugar) neste tick:
+            # quem estava preso ali pode ter ganhado espaço.
+            woken = np.zeros(self.cells.shape, dtype=bool)
+        else:
+            mobile = [True] * n
 
-        for i in order:
-            x, y = int(xs[i]), int(ys[i])
+        for x, y, can_move in zip(xs, ys, mobile):
+            if not can_move and not woken[x, y]:
+                continue
             if moved[x, y] or self.cells[x, y] == EMPTY:
                 continue
             material, state = int(self.cells[x, y]), int(self.state[x, y])
@@ -331,12 +346,41 @@ class World:
                 nxt = self._try_move(x, y, material, state, d, moved)
                 if nxt is None:
                     break
+                if SKIP_STUCK:
+                    woken[max(x - 1, 0):x + 2, max(y - 1, 0):y + 2] = True
+                    nx, ny = nxt
+                    woken[max(nx - 1, 0):nx + 2, max(ny - 1, 0):ny + 2] = True
                 x, y = nxt
             # Só marca quem realmente andou: uma partícula parada ainda pode
             # ser deslocada por outra mais densa neste mesmo tick.
             if (x, y) != start:
                 moved[x, y] = True
         self._fields = None
+
+    def mobile_mask(self, fx: np.ndarray, fy: np.ndarray) -> np.ndarray:
+        """Partículas que têm alguma chance de se mover neste tick.
+
+        Uma partícula só anda para um vizinho vazio ou troca com um vizinho
+        menos denso, e só tenta direções a até MAX_ANGLE_COS da gravidade.
+        Se nenhum dos 8 vizinhos serve, ela está presa: no interior de um
+        planeta, isso vale para quase todas, e o laço de movimento (a parte
+        cara, em Python) pula essas partículas. Gases se agitam em qualquer
+        direção e nunca são pulados.
+        """
+        occ = self.cells != EMPTY
+        dens = np.where(occ, DENSITY[self.cells, self.state], -1.0)  # vazio: mais leve que tudo
+        norm = np.hypot(fx, fy)
+        norm[norm == 0] = 1.0
+        ux, uy = fx / norm, fy / norm
+        limit = np.where(self.state == SOLID, MAX_ANGLE_COS[SOLID], MAX_ANGLE_COS[LIQUID])
+        w, h = occ.shape
+        padded = np.pad(dens, 1, constant_values=np.inf)  # bordas do mundo são parede
+        mobile = self.state == GAS
+        for dx, dy in DIRECTIONS:
+            neighbour = padded[1 + dx:1 + dx + w, 1 + dy:1 + dy + h]
+            toward = (ux * dx + uy * dy) / math.hypot(dx, dy) >= limit
+            mobile |= (neighbour < dens) & toward
+        return mobile & occ
 
     def _try_move(self, x, y, material, state, d, moved):
         side = [1, -1] if self.rng.random() < 0.5 else [-1, 1]
