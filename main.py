@@ -3,14 +3,17 @@ import numpy as np
 import pygame
 
 from particles import (
-    BASALT, COLOR, DIRT, EMPTY, GLASS, IRON, MATERIALS, OBSIDIAN, ROOM_TEMP, SAND, SOLID,
-    STATE_NAMES, WATER, state_for,
+    AIR, BASALT, BRINE, COAL, COLOR, DIAMOND, DIRT, EMPTY, GLASS, GRAPHITE, IRON, MATERIALS,
+    OBSIDIAN, OIL, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, STATE_NAMES, WATER, state_for,
 )
 from simulation import World
 
-GRID_W, GRID_H = 200, 150
-CELL = 4
-HUD_H = 46
+GRID_W, GRID_H = 300, 225
+CELL = 3
+PALETTE_COLS = 8        # elementos por fileira na paleta da barra
+PALETTE_ROW_H = 18
+TEXT_ROW_H = 14
+HUD_H = 2 * PALETTE_ROW_H + 3 * TEXT_ROW_H + 10
 FPS = 60
 HEAT_RATE = 40          # kelvin por frame com a ferramenta de esquentar/esfriar
 SPACE_STEP = 10         # kelvin por toque em [ ou ]
@@ -18,25 +21,26 @@ PAINT_STEP = 50         # kelvin por toque nas setas (Shift: 10x)
 MAX_PAINT_TEMP = 5000
 SPACE_COLOR = (15, 15, 25)
 
-# Números escolhem elementos; Q e E, as ferramentas de temperatura.
-# (tecla, rótulo, material ou ação)
-ELEMENTS = [
-    (pygame.K_1, "1 Areia", SAND),
-    (pygame.K_2, "2 Terra", DIRT),
-    (pygame.K_3, "3 Água", WATER),
-    (pygame.K_4, "4 Basalto", BASALT),
-    (pygame.K_5, "5 Obsidiana", OBSIDIAN),
-    (pygame.K_6, "6 Vidro", GLASS),
-    (pygame.K_7, "7 Ferro", IRON),
-]
+# Elementos: os 10 primeiros têm tecla (1 a 9 e 0); todos podem ser escolhidos
+# clicando na paleta ou com Tab / Shift+Tab. Q e E são as ferramentas de
+# temperatura. (tecla, rótulo, material ou ação)
+_NUMBER_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5,
+                pygame.K_6, pygame.K_7, pygame.K_8, pygame.K_9, pygame.K_0]
+_ELEMENT_ORDER = [SAND, DIRT, WATER, BRINE, SALT, BASALT, OBSIDIAN, GLASS, IRON, AIR,
+                  SEED, PLANT, OIL, COAL, GRAPHITE, DIAMOND]
+ELEMENTS = []
+for _i, _m in enumerate(_ELEMENT_ORDER):
+    _key = _NUMBER_KEYS[_i] if _i < len(_NUMBER_KEYS) else None
+    _label = f"{(_i + 1) % 10} {MATERIALS[_m].name}" if _key else MATERIALS[_m].name
+    ELEMENTS.append((_key, _label, _m))
 TEMPERATURE_TOOLS = [
     (pygame.K_q, "Q Esfriar", "cool"),
     (pygame.K_e, "E Esquentar", "heat"),
 ]
 TOOLS = ELEMENTS + TEMPERATURE_TOOLS
 
-HELP = ("Esq: usar  Dir: apagar  Roda: tamanho  Cima/Baixo: temp. (Shift 10x)  R: 293 K  "
-        "[ ]: espaço  T: visão  Espaço: pausa  C: limpa")
+HELP = ("Esq: usar  Dir: apagar  Roda: tamanho  Tab: elemento  Cima/Baixo: temp. (Shift 10x)  "
+        "R: 293 K  [ ]: espaço  T: visão  Espaço: pausa  C: limpa")
 
 
 # Paleta indexada por material * 3 + estado; o vácuo (material 0) tem a cor do espaço.
@@ -84,20 +88,44 @@ def describe_cell(world: World, gx: int, gy: int) -> str:
             f"fusão {world.melt[gx, gy]:.0f} K, profundidade {world.depth[gx, gy]})")
 
 
-def tools_line(tool: int, paint_temp: float) -> str:
-    """Primeira linha da barra: elementos, ferramentas de temperatura e o pincel."""
-    def label(i, text):
-        return f">{text}<" if i == tool else text
+def palette_rects() -> list[pygame.Rect]:
+    """Retângulo clicável de cada elemento na paleta da barra inferior."""
+    width = GRID_W * CELL // PALETTE_COLS
+    y0 = GRID_H * CELL + 4
+    return [pygame.Rect((i % PALETTE_COLS) * width, y0 + (i // PALETTE_COLS) * PALETTE_ROW_H,
+                        width, PALETTE_ROW_H) for i in range(len(ELEMENTS))]
 
-    elements = "  ".join(label(i, t[1]) for i, t in enumerate(ELEMENTS))
-    temps = "  ".join(label(len(ELEMENTS) + i, t[1]) for i, t in enumerate(TEMPERATURE_TOOLS))
+
+def tools_line(tool: int, paint_temp: float) -> str:
+    """Linha das ferramentas de temperatura e do pincel."""
+    temps = "  ".join(f">{t[1]}<" if len(ELEMENTS) + i == tool else t[1]
+                      for i, t in enumerate(TEMPERATURE_TOOLS))
     action = TOOLS[tool][2]
     if isinstance(action, str):
         brush = f"Shift: 5x ({HEAT_RATE} K/frame)"
     else:
         state = STATE_NAMES[state_for(action, paint_temp)]
-        brush = f"pincel: {paint_temp:.0f} K ({state})"
-    return f"{elements}  |  {temps}  |  {brush}"
+        brush = f"pincel: {MATERIALS[action].name} a {paint_temp:.0f} K ({state})"
+    return f"{temps}   |   {brush}"
+
+
+_PALETTE_FONT = None
+
+
+def draw_palette(screen, tool: int, paint_temp: float):
+    """Amostra de cor e nome de cada elemento; a cor é a do estado em que ele nasce."""
+    global _PALETTE_FONT
+    if _PALETTE_FONT is None:
+        _PALETTE_FONT = pygame.font.Font(None, 18)
+    font = _PALETTE_FONT
+    for i, (rect, (_, label, material)) in enumerate(zip(palette_rects(), ELEMENTS)):
+        color = COLOR[material, state_for(material, paint_temp)]
+        swatch = pygame.Rect(rect.x + 4, rect.y + 3, 11, 11)
+        pygame.draw.rect(screen, [int(c) for c in color], swatch)
+        if i == tool:
+            pygame.draw.rect(screen, (230, 230, 230), rect.inflate(-2, 0), 1)
+        text_color = (240, 240, 240) if i == tool else (175, 175, 185)
+        screen.blit(font.render(label, True, text_color), (rect.x + 19, rect.y + 3))
 
 
 def draw(screen, font, grid_surface, world: World, tool: int, radius: int,
@@ -115,16 +143,16 @@ def draw(screen, font, grid_surface, world: World, tool: int, radius: int,
     screen.fill((30, 30, 40), (0, GRID_H * CELL, GRID_W * CELL, HUD_H))
     pygame.draw.circle(screen, (200, 200, 200), (mx, my), max(1, radius * CELL), 1)
 
-    tools_txt = tools_line(tool, paint_temp)
+    draw_palette(screen, tool, paint_temp)
     info = f"espaço: {world.space_temp:.0f} K   {world.count()} partículas  {fps:.0f} fps"
     if 0 <= gx < GRID_W and 0 <= gy < GRID_H:
         info = f"{describe_cell(world, gx, gy)}   {info}"
     if paused:
         info += "   PAUSADO"
-    y0 = GRID_H * CELL
-    screen.blit(font.render(tools_txt, True, (230, 230, 230)), (6, y0 + 3))
-    screen.blit(font.render(info, True, (190, 190, 200)), (6, y0 + 17))
-    screen.blit(font.render(HELP, True, (130, 130, 145)), (6, y0 + 31))
+    y0 = GRID_H * CELL + 2 * PALETTE_ROW_H + 8
+    screen.blit(font.render(tools_line(tool, paint_temp), True, (230, 230, 230)), (6, y0))
+    screen.blit(font.render(info, True, (190, 190, 200)), (6, y0 + TEXT_ROW_H))
+    screen.blit(font.render(HELP, True, (130, 130, 145)), (6, y0 + 2 * TEXT_ROW_H))
 
 
 def main():
@@ -166,8 +194,16 @@ def main():
                     paint_temp = min(max(paint_temp + step, 0.0), MAX_PAINT_TEMP)
                 elif event.key == pygame.K_r:
                     paint_temp = float(ROOM_TEMP)
+                elif event.key == pygame.K_TAB:
+                    step = -1 if event.mod & pygame.KMOD_SHIFT else 1
+                    current = tool if tool < len(ELEMENTS) else -step
+                    tool = (current + step) % len(ELEMENTS)
                 for i, (key, *_rest) in enumerate(TOOLS):
-                    if event.key == key:
+                    if key is not None and event.key == key:
+                        tool = i
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                for i, rect in enumerate(palette_rects()):
+                    if rect.collidepoint(event.pos):
                         tool = i
             elif event.type == pygame.MOUSEWHEEL:
                 radius = max(0, min(radius + event.y, 20))

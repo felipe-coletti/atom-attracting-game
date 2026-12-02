@@ -9,8 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import simulation  # noqa: E402
 from particles import (  # noqa: E402
-    BASALT, DENSITY, DIRT, EMPTY, GAS, GLASS, IRON, LIQUID, OBSIDIAN, ROOM_TEMP, SAND, SOLID,
-    WATER,
+    AIR, BASALT, BRINE, COAL, DENSITY, DIAMOND, DIRT, EMPTY, GAS, GLASS, GRAPHITE, IRON,
+    LIQUID, OBSIDIAN, OIL, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, WATER,
     energy_for, temperature_from_energy,
 )
 from simulation import GravityField, World, pairwise_force  # noqa: E402
@@ -397,3 +397,223 @@ def test_skipping_stuck_particles_does_not_change_falling(monkeypatch):
     (x0, spread0), (x1, spread1) = results[False], results[True]
     assert x0 > 75 and x1 > 75                # o bloco realmente caiu
     assert abs(x0 - x1) < 0.6 and abs(spread0 - spread1) < 0.4
+
+
+# ---- sal e água salgada ---------------------------------------------------
+
+def _settle(w):
+    """Prepara campos e pressão sem mover nada (para testar react isolado)."""
+    w._compute_fields()
+    w.update_pressure()
+
+
+def test_salt_dissolves_in_fresh_water(monkeypatch):
+    monkeypatch.setattr(simulation, "DISSOLVE_CHANCE", 1.0)
+    w = World(10, 10, seed=30)
+    w.paint(4, 5, SALT)
+    w.paint(5, 5, WATER)
+    _settle(w)
+    w.react()
+    assert w.cells[4, 5] == BRINE and w.cells[5, 5] == BRINE
+    assert w.state[4, 5] == LIQUID
+
+
+def test_boiling_brine_leaves_salt_and_vapor():
+    w = World(30, 30, seed=31)
+    w.paint(15, 15, BRINE, radius=6, temp=ROOM_TEMP)
+    w.heat(15, 15, 1500, radius=6)        # ferve tudo
+    _settle(w)
+    w.react()
+    assert not (w.cells == BRINE).any()
+    assert (w.cells == SALT).any() and ((w.cells == WATER) & (w.state == GAS)).any()
+
+
+def test_brine_freezes_below_fresh_water():
+    w = World(6, 6, seed=32)
+    w.paint(1, 1, BRINE, temp=263)        # -10 °C
+    w.paint(4, 4, WATER, temp=263)
+    assert w.state[1, 1] == LIQUID and w.state[4, 4] == SOLID
+
+
+# ---- plantas ---------------------------------------------------------------
+
+def _ground(w, material, top):
+    """Faixa de `material` da linha `top` até o fundo: a gravidade aponta para +y."""
+    for x in range(w.width):
+        for y in range(top, w.height):
+            w.paint(x, y, material)
+
+
+def test_seed_on_dirt_grows_a_plant_upwards(monkeypatch):
+    monkeypatch.setattr(simulation, "GERMINATE_CHANCE", 1.0)
+    monkeypatch.setattr(simulation, "GROW_CHANCE", 1.0)
+    w = World(30, 60, seed=33)
+    _ground(w, DIRT, 40)
+    w.paint(15, 39, SEED)
+    _settle(w)
+    for _ in range(8):
+        w.react()
+    xs, ys = np.nonzero(w.cells == PLANT)
+    assert len(xs) >= 4 and ys.min() < 36   # cresceu para cima (y menor)
+
+
+def test_seed_floating_on_water_becomes_algae(monkeypatch):
+    monkeypatch.setattr(simulation, "GERMINATE_CHANCE", 1.0)
+    w = World(30, 60, seed=34)
+    _ground(w, WATER, 40)
+    w.paint(15, 39, SEED)
+    _settle(w)
+    w.react()
+    assert w.cells[15, 39] == PLANT and 1 <= w.life[15, 39] <= 3
+
+
+def test_dirt_buries_a_plant_instead_of_sinking_through_it():
+    w = World(20, 40, seed=35)
+    _ground(w, BASALT, 30)
+    for x in range(20):
+        w.paint(x, 29, PLANT)
+    for x in range(20):
+        for y in range(20, 29):
+            w.paint(x, y, DIRT)
+    for _ in range(40):
+        w.step()
+    assert (w.cells[:, 29] == PLANT).all()  # continua embaixo da terra
+
+
+def test_ice_and_plants_still_float_on_water():
+    w = World(20, 40, seed=36)
+    _ground(w, BASALT, 30)                # chão pesado: a gravidade aponta para +y
+    for x in range(20):
+        for y in range(15, 30):
+            w.paint(x, y, WATER)
+    w.erase(10, 28)
+    w.paint(10, 28, PLANT)
+    w.erase(5, 28)
+    w.paint(5, 28, WATER, temp=250)       # gelo submerso
+    for _ in range(60):
+        w.step()
+    py = np.nonzero(w.cells == PLANT)[1]
+    iy = np.nonzero((w.cells == WATER) & (w.state == SOLID))[1]
+    assert py.min() < 20 and iy.min() < 20
+
+
+# ---- petróleo, carvão, grafite e diamante ----------------------------------
+
+def _buried(material, temp, depth_layers=6):
+    w = World(30, 30, seed=37)
+    w.paint(15, 15, BASALT, radius=12)
+    w.erase(15, 15)
+    w.paint(15, 15, material, temp=temp)
+    w.temp[15, 15] = temp
+    _settle(w)
+    assert w.depth[15, 15] >= depth_layers
+    return w
+
+
+def _react_many(w, monkeypatch, n=5):
+    monkeypatch.setattr(simulation, "FOSSIL_CHANCE", 1.0)
+    for _ in range(n):
+        w.react()
+
+
+def test_buried_warm_plant_becomes_oil(monkeypatch):
+    w = _buried(PLANT, 380)
+    _react_many(w, monkeypatch)
+    assert w.cells[15, 15] == OIL
+
+
+def test_buried_hot_plant_becomes_coal(monkeypatch):
+    w = _buried(PLANT, 500)
+    _react_many(w, monkeypatch)
+    assert w.cells[15, 15] == COAL
+
+
+def test_any_plant_chars_into_coal_above_600_k():
+    w = World(6, 6, seed=38)
+    w.paint(3, 3, PLANT, temp=700)
+    _settle(w)
+    w.react()
+    assert w.cells[3, 3] == COAL
+
+
+def test_hot_buried_coal_becomes_graphite(monkeypatch):
+    w = _buried(COAL, 1100)
+    _react_many(w, monkeypatch)
+    assert w.cells[15, 15] == GRAPHITE
+
+
+def test_deep_hot_carbon_becomes_diamond_and_shallow_heat_reverts_it(monkeypatch):
+    w = World(60, 60, seed=39)
+    w.paint(30, 30, BASALT, radius=25)
+    w.erase(30, 30)
+    w.paint(30, 30, GRAPHITE, temp=1300)
+    _settle(w)
+    assert w.depth[30, 30] >= simulation.DIAMOND_DEPTH
+    _react_many(w, monkeypatch)
+    assert w.cells[30, 30] == DIAMOND
+    shallow = World(10, 10, seed=40)
+    shallow.paint(5, 5, DIAMOND, temp=2000)
+    _settle(shallow)
+    _react_many(shallow, monkeypatch)
+    assert shallow.cells[5, 5] == GRAPHITE
+
+
+def test_oil_floats_on_water_and_rises_through_dirt():
+    assert DENSITY[OIL, LIQUID] < DENSITY[WATER, LIQUID] < DENSITY[DIRT, SOLID]
+
+
+# ---- atmosfera ---------------------------------------------------------------
+
+def test_gas_at_the_edge_of_the_world_escapes():
+    w = World(10, 10, seed=41)
+    w.paint(0, 5, AIR)
+    w.paint(5, 5, AIR)
+    w.react()
+    assert w.cells[0, 5] == EMPTY and w.cells[5, 5] == AIR
+
+
+def test_air_exposed_to_space_barely_cools(monkeypatch):
+    monkeypatch.setattr(simulation, "RADIOGENIC_SCALE", 0.0)
+    rock = World(10, 10, seed=42)
+    rock.paint(5, 5, BASALT, temp=300)
+    air = World(10, 10, seed=42)
+    air.paint(5, 5, AIR, temp=300)
+    for _ in range(50):
+        for w in (rock, air):
+            w.update_pressure()
+            w.exchange_heat()
+    assert air.temp[5, 5] > rock.temp[5, 5] + 20
+
+
+def _atmosphere_kept(radius, ticks=900, margin=30):
+    """Fração de ar que sobra em volta de um planeta, com a mesma distância até a borda."""
+    n = 2 * (radius + 6 + margin)
+    c = n // 2
+    w = World(n, n, seed=43)
+    w.paint(c, c, BASALT, radius=radius)
+    for r in range(radius + 1, radius + 6):
+        for a in np.linspace(0, 2 * np.pi, 8 * r, endpoint=False):
+            w.paint(int(c + r * np.cos(a)), int(c + r * np.sin(a)), AIR)
+    start = int((w.cells == AIR).sum())
+    for _ in range(ticks):
+        w.step()
+    return (w.cells == AIR).sum() / start
+
+
+def test_big_planets_keep_their_atmosphere_and_small_ones_lose_it():
+    small, big = _atmosphere_kept(8), _atmosphere_kept(30)
+    assert big > 0.9 and small < big - 0.1
+
+
+def test_lone_drop_falls_steadily_without_being_pulled_back_by_itself():
+    # O campo inclui a atração da própria gota onde ela estava quando foi
+    # calculado; sem descontar isso, ela tremia no lugar em vez de cair.
+    w = World(120, 60, seed=44, space_temp=ROOM_TEMP)
+    w.paint(100, 30, BASALT, radius=12)
+    w.paint(20, 30, WATER, temp=ROOM_TEMP)
+    xs = []
+    for _ in range(20):
+        w.step()
+        xs.append(int(np.nonzero(w.cells == WATER)[0][0]))
+    assert xs[-1] - 20 >= 15                       # andou na direção do planeta
+    assert sum(b < a for a, b in zip(xs, xs[1:])) <= 2  # quase nunca voltou

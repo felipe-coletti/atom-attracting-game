@@ -26,6 +26,15 @@ IRON = 4
 GLASS = 5
 DIRT = 6
 OBSIDIAN = 7
+SALT = 8
+BRINE = 9
+AIR = 10
+SEED = 11
+PLANT = 12
+OIL = 13
+COAL = 14
+GRAPHITE = 15
+DIAMOND = 16
 
 SOLID = 0
 LIQUID = 1
@@ -43,6 +52,7 @@ class Phase:
     speed: float          # células por tick (base)
     heat_capacity: float  # J/(cm³·K)
     diffusivity: float    # fração da diferença de temperatura trocada por tick com um vizinho
+    emissivity: float = 1.0  # fração da irradiação de um corpo negro (gases são quase transparentes)
 
 
 @dataclass(frozen=True)
@@ -70,20 +80,31 @@ class Material:
 
 def _gas(name, color, density):
     # Gás real guarda pouquíssimo calor por volume; aqui ele é "denso" o bastante
-    # para não oscilar numericamente.
-    return Phase(name, color, density, 1.5, heat_capacity=0.5, diffusivity=0.05)
+    # para não oscilar numericamente. Gases quase não irradiam: sem isso, uma
+    # atmosfera exposta ao espaço congelaria.
+    return Phase(name, color, density, 1.0, heat_capacity=0.5, diffusivity=0.05,
+                 emissivity=0.05)
 
 
 # Vidro aqui é sílica fundida: mesma fusão e ebulição da areia (quartzo).
 _SILICA = dict(melt=1986, boil=2503, latent_fusion=380.0, latent_vapor=8000.0,
-               pressure_melt=0.015, pressure_boil=0.015, radiogenic=1.9)
+               pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.15)
 
 # Rochas compartilham fusão e ebulição (basalto) e o mesmo líquido (lava),
 # para que a lava possa solidificar em qualquer uma delas sem saltos de energia.
 _ROCK = dict(melt=1473, boil=2773, latent_fusion=1100.0, latent_vapor=8000.0,
              pressure_melt=0.015, pressure_boil=0.015)
-_LAVA = Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.05)
+# A lava conduz calor 4x mais rápido que a rocha sólida: imita a convecção da
+# rocha derretida, que faz o interior se regular perto do ponto de fusão.
+_LAVA = Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.2)
 _ROCK_VAPOR = _gas("Vapor de rocha", (180, 140, 130), 0.25)
+
+# Carbono: só derrete perto de 3.900 K (na prática, nunca no jogo). As
+# transformações entre carvão, grafite e diamante são feitas por World.react.
+_CARBON = dict(melt=3800, boil=3900, latent_fusion=1000.0, latent_vapor=8000.0,
+               pressure_melt=0.005, pressure_boil=0.005)
+_CARBON_LIQUID = Phase("Carbono líquido", (255, 210, 140), 1.8, 0.6, 2.0, 0.1)
+_CARBON_VAPOR = _gas("Vapor de carbono", (220, 200, 170), 0.1)
 
 MATERIALS: dict[int, Material] = {
     SAND: Material(
@@ -100,10 +121,34 @@ MATERIALS: dict[int, Material] = {
         pressure_melt=0.0, pressure_boil=0.05,
         solid=Phase("Gelo", (180, 220, 255), 0.92, 0.6, 1.9, 0.1),   # gelo boia na água
         liquid=Phase("Água", (60, 120, 230), 1.0, 1.5, 4.2, 0.1),
-        gas=_gas("Vapor", (200, 210, 230), 0.05),
+        gas=_gas("Vapor", (200, 210, 230), 0.04),  # vapor d'água é mais leve que o ar
+    ),
+    # Salmoura: congela abaixo da água doce e ferve um pouco acima. Ao ferver,
+    # se separa em vapor e cristais de sal (ver World.react).
+    BRINE: Material(
+        "Água salgada", melt=252, boil=375, latent_fusion=300.0, latent_vapor=2260.0,
+        pressure_melt=0.0, pressure_boil=0.05,
+        solid=Phase("Gelo salgado", (200, 225, 240), 0.92, 0.6, 1.9, 0.1),
+        liquid=Phase("Água salgada", (40, 95, 185), 1.03, 1.5, 4.0, 0.1),
+        gas=_gas("Vapor", (200, 210, 230), 0.04),
+    ),
+    SALT: Material(
+        "Sal", melt=1074, boil=1738, latent_fusion=500.0, latent_vapor=5000.0,
+        pressure_melt=0.015, pressure_boil=0.015, powder=True,
+        solid=Phase("Sal", (240, 240, 232), 1.2, 1.0, 1.0, 0.06),  # monte de grãos
+        liquid=Phase("Sal derretido", (255, 215, 170), 1.55, 0.8, 1.4, 0.08),
+        gas=_gas("Vapor de sal", (235, 230, 220), 0.1),
+    ),
+    # Nitrogênio e oxigênio: liquefazem a ~80 K e congelam a ~60 K.
+    AIR: Material(
+        "Ar", melt=60, boil=80, latent_fusion=25.0, latent_vapor=180.0,
+        powder=True,
+        solid=Phase("Ar congelado", (215, 220, 235), 1.0, 0.6, 1.0, 0.05),
+        liquid=Phase("Ar líquido", (170, 195, 240), 0.87, 1.5, 1.7, 0.05),
+        gas=_gas("Ar", (55, 75, 125), 0.06),
     ),
     BASALT: Material(
-        "Basalto", **_ROCK, radiogenic=3.2,  # urânio, tório, potássio
+        "Basalto", **_ROCK, radiogenic=0.25,  # urânio, tório, potássio
         freezes_into=BASALT, quench_into=OBSIDIAN,
         solid=Phase("Basalto", (120, 120, 130), 3.0, 0.6, 2.4, 0.05),
         liquid=_LAVA,
@@ -111,7 +156,7 @@ MATERIALS: dict[int, Material] = {
     ),
     # Vidro vulcânico: lava que esfriou rápido demais para cristalizar.
     OBSIDIAN: Material(
-        "Obsidiana", **_ROCK, radiogenic=1.5,
+        "Obsidiana", **_ROCK, radiogenic=0.12,
         freezes_into=BASALT, quench_into=OBSIDIAN,
         solid=Phase("Obsidiana", (45, 35, 60), 2.4, 0.6, 2.4, 0.05),
         liquid=_LAVA,
@@ -120,7 +165,7 @@ MATERIALS: dict[int, Material] = {
     # Solo: pó de rocha e minerais. Derretida vira lava, que esfria em basalto
     # ou obsidiana.
     DIRT: Material(
-        "Terra", **_ROCK, powder=True, radiogenic=1.0,
+        "Terra", **_ROCK, powder=True, radiogenic=0.08,
         freezes_into=BASALT, quench_into=OBSIDIAN,
         solid=Phase("Terra", (120, 85, 55), 1.5, 0.8, 1.6, 0.04),
         liquid=_LAVA,
@@ -128,9 +173,9 @@ MATERIALS: dict[int, Material] = {
     ),
     IRON: Material(
         "Ferro", melt=1811, boil=3134, latent_fusion=1930.0, latent_vapor=12000.0,
-        pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.3,
+        pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.02,
         solid=Phase("Ferro", (170, 175, 185), 7.8, 0.5, 3.5, 0.2),
-        liquid=Phase("Ferro derretido", (255, 170, 60), 7.0, 1.0, 3.0, 0.15),
+        liquid=Phase("Ferro derretido", (255, 170, 60), 7.0, 1.0, 3.0, 0.2),
         gas=_gas("Vapor de ferro", (210, 200, 190), 0.4),
     ),
     GLASS: Material(
@@ -138,6 +183,47 @@ MATERIALS: dict[int, Material] = {
         solid=Phase("Vidro", (170, 230, 220), 2.5, 0.6, 1.9, 0.08),
         liquid=Phase("Vidro derretido", (255, 190, 90), 2.3, 0.5, 2.3, 0.1),
         gas=_gas("Vapor de vidro", (230, 230, 220), 0.2),
+    ),
+    # ---- matéria orgânica e carbono -------------------------------------
+    # Sementes e plantas não derretem: acima de ~600 K viram carvão (ver
+    # World.react). Plantas não se movem sozinhas (velocidade 0), mas boiam
+    # quando a água as empurra.
+    SEED: Material(
+        "Semente", **_CARBON, powder=True,
+        solid=Phase("Semente", (165, 130, 70), 0.9, 1.0, 1.5, 0.04),  # boia na água
+        liquid=_CARBON_LIQUID,
+        gas=_CARBON_VAPOR,
+    ),
+    PLANT: Material(
+        "Planta", **_CARBON,
+        solid=Phase("Planta", (70, 175, 65), 0.7, 0.0, 1.5, 0.04),
+        liquid=_CARBON_LIQUID,
+        gas=_CARBON_VAPOR,
+    ),
+    OIL: Material(
+        "Petróleo", melt=230, boil=620, latent_fusion=150.0, latent_vapor=300.0,
+        pressure_boil=0.03,
+        solid=Phase("Petróleo congelado", (70, 55, 35), 0.9, 0.6, 1.6, 0.04),
+        liquid=Phase("Petróleo", (30, 24, 18), 0.85, 0.8, 1.8, 0.05),  # boia na água
+        gas=_gas("Vapor de petróleo", (115, 105, 85), 0.05),
+    ),
+    COAL: Material(
+        "Carvão", **_CARBON,
+        solid=Phase("Carvão", (38, 38, 40), 1.35, 0.6, 1.3, 0.04),
+        liquid=_CARBON_LIQUID,
+        gas=_CARBON_VAPOR,
+    ),
+    GRAPHITE: Material(
+        "Grafite", **_CARBON,
+        solid=Phase("Grafite", (85, 88, 100), 2.2, 0.6, 1.6, 0.2),  # bom condutor
+        liquid=_CARBON_LIQUID,
+        gas=_CARBON_VAPOR,
+    ),
+    DIAMOND: Material(
+        "Diamante", **_CARBON,
+        solid=Phase("Diamante", (190, 240, 255), 3.5, 0.6, 1.8, 0.24),  # ótimo condutor
+        liquid=_CARBON_LIQUID,
+        gas=_CARBON_VAPOR,
     ),
 }
 
@@ -147,6 +233,10 @@ DENSITY = np.zeros((N_MATERIALS, 3))
 COLOR = np.zeros((N_MATERIALS, 3, 3), dtype=np.uint8)
 HEAT_CAPACITY = np.ones((N_MATERIALS, 3))
 DIFFUSIVITY = np.zeros((N_MATERIALS, 3))
+SPEED = np.zeros((N_MATERIALS, 3))
+EMISSIVITY = np.ones((N_MATERIALS, 3))
+# Sólido rígido: não escorre e não é atravessado por pós (só por líquidos).
+RIGID = np.zeros((N_MATERIALS, 3), dtype=bool)
 MELT = np.zeros(N_MATERIALS)
 BOIL = np.zeros(N_MATERIALS)
 PRESSURE_MELT = np.zeros(N_MATERIALS)
@@ -177,6 +267,9 @@ for _id, _m in MATERIALS.items():
         COLOR[_id, _s] = _p.color
         HEAT_CAPACITY[_id, _s] = _p.heat_capacity
         DIFFUSIVITY[_id, _s] = _p.diffusivity
+        SPEED[_id, _s] = _p.speed
+        EMISSIVITY[_id, _s] = _p.emissivity
+    RIGID[_id, SOLID] = not _m.powder
     E_MELT_START[_id] = _m.solid.heat_capacity * _m.melt
     E_MELT_END[_id] = E_MELT_START[_id] + _m.latent_fusion
     E_BOIL_START[_id] = E_MELT_END[_id] + _m.liquid.heat_capacity * (_m.boil - _m.melt)
@@ -246,3 +339,17 @@ def state_from_energy(mat, energy, previous, melt=None, boil=None):
     new = np.where(melting, np.where(previous == SOLID, SOLID, LIQUID), new)
     new = np.where(boiling, np.where(previous == GAS, GAS, LIQUID), new)
     return new.astype(np.uint8)
+
+
+def natural_states(mat, temp):
+    """Estado "natural" de cada célula na sua temperatura (vetorizado)."""
+    return np.where(temp < MELT[mat], SOLID, np.where(temp < BOIL[mat], LIQUID, GAS)).astype(np.uint8)
+
+
+def energies_for(mat, temp, state):
+    """Energia térmica de cada célula com essa temperatura e estado (vetorizado)."""
+    tm, tb = MELT[mat], BOIL[mat]
+    solid = HEAT_CAPACITY[mat, SOLID] * np.minimum(temp, tm)
+    liquid = E_MELT_END[mat] + HEAT_CAPACITY[mat, LIQUID] * np.clip(temp - tm, 0.0, tb - tm)
+    gas = E_BOIL_END[mat] + HEAT_CAPACITY[mat, GAS] * np.maximum(temp - tb, 0.0)
+    return np.where(state == SOLID, solid, np.where(state == LIQUID, liquid, gas))
