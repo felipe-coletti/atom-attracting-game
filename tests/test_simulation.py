@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import simulation  # noqa: E402
 from particles import (  # noqa: E402
-    AIR, BASALT, BRINE, COAL, DENSITY, DIAMOND, DIRT, EMPTY, GAS, GLASS, GRAPHITE, IRON,
+    AIR, BASALT, BRINE, CO2, COAL, DENSITY, DIAMOND, DIRT, EMPTY, GAS, GLASS, GRAPHITE, IRON,
     LIQUID, OBSIDIAN, OIL, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, WATER,
     energy_for, temperature_from_energy,
 )
@@ -572,12 +572,23 @@ def test_buried_hot_plant_becomes_coal(monkeypatch):
     assert w.cells[15, 15] == COAL
 
 
-def test_any_plant_chars_into_coal_above_600_k():
-    w = World(6, 6, seed=38)
-    w.paint(3, 3, PLANT, temp=700)
+def test_covered_plant_without_air_chars_into_coal_above_600_k():
+    w = World(10, 10, seed=38)
+    w.paint(5, 5, BASALT, radius=3)
+    w.erase(5, 5)
+    w.paint(5, 5, PLANT, temp=700)
+    w.temp[5, 5] = 700
     _settle(w)
     w.react()
-    assert w.cells[3, 3] == COAL
+    assert w.cells[5, 5] == COAL
+
+
+def test_hot_plant_at_the_surface_stays_a_plant_until_there_is_air():
+    w = World(10, 10, seed=38)
+    w.paint(5, 5, PLANT, temp=700)        # sozinha no vácuo: nem queima, nem vira carvão
+    _settle(w)
+    w.react()
+    assert w.cells[5, 5] == PLANT
 
 
 def test_hot_buried_coal_becomes_graphite(monkeypatch):
@@ -664,3 +675,92 @@ def test_lone_drop_falls_steadily_without_being_pulled_back_by_itself():
         xs.append(int(np.nonzero(w.cells == WATER)[0][0]))
     assert xs[-1] - 20 >= 15                       # andou na direção do planeta
     assert sum(b < a for a, b in zip(xs, xs[1:])) <= 2  # quase nunca voltou
+
+
+
+# ---- fogo --------------------------------------------------------------------
+
+def _no_heat_loss(monkeypatch):
+    monkeypatch.setattr(simulation, "RADIOGENIC_SCALE", 0.0)
+    monkeypatch.setattr(simulation, "RADIATION", 0.0)
+    monkeypatch.setattr(simulation, "FALL_HEAT", 0.0)
+
+
+def test_hot_plant_touching_air_burns(monkeypatch):
+    monkeypatch.setattr(simulation, "BURN_CHANCE", 1.0)
+    monkeypatch.setattr(simulation, "AIR_USE", 1.0)
+    w = World(10, 10, seed=50)
+    w.paint(5, 5, AIR, radius=3)
+    w.erase(5, 5)
+    w.paint(5, 5, PLANT, temp=600)
+    air_before = int((w.cells == AIR).sum())
+    _settle(w)
+    w.react()
+    assert w.cells[5, 5] in (CO2, WATER) and w.state[5, 5] == GAS
+    assert w.temp[5, 5] > 1000                       # gás da queima, quente como chama
+    assert (w.cells == AIR).sum() == air_before - 1  # gastou uma célula de ar
+
+
+def test_nothing_burns_without_air(monkeypatch):
+    monkeypatch.setattr(simulation, "BURN_CHANCE", 1.0)
+    w = World(10, 10, seed=51)
+    w.paint(5, 5, PLANT, temp=550)                   # no vácuo
+    w.paint(2, 2, CO2, radius=1)
+    w.erase(2, 2)
+    w.paint(2, 2, OIL, temp=550)                     # cercado de gás carbônico
+    _settle(w)
+    w.react()
+    assert w.cells[5, 5] == PLANT and w.cells[2, 2] == OIL
+
+
+def test_each_fuel_needs_its_ignition_temperature(monkeypatch):
+    monkeypatch.setattr(simulation, "BURN_CHANCE", 1.0)
+    w = World(20, 10, seed=52)
+    w.paint(10, 5, AIR, radius=4)
+    for x, t in ((7, 650), (13, 750)):
+        w.erase(x, 5)
+        w.paint(x, 5, COAL, temp=t)
+    _settle(w)
+    w.react()
+    assert w.cells[7, 5] == COAL                     # abaixo dos ~700 K do carvão
+    assert w.cells[13, 5] == CO2
+
+
+def test_fire_spreads_through_plants_in_air(monkeypatch):
+    _no_heat_loss(monkeypatch)
+    w = World(60, 20, seed=53, space_temp=ROOM_TEMP)
+    for x in range(60):
+        for y in range(20):
+            w.paint(x, y, AIR, temp=ROOM_TEMP)
+    for x in range(10, 50):
+        w.erase(x, 10)
+        w.paint(x, 10, PLANT, temp=ROOM_TEMP)
+    w.heat(10, 10, 400)                              # acende uma ponta
+    plants = int((w.cells == PLANT).sum())
+    for _ in range(200):
+        w.update_pressure()
+        w.exchange_heat()
+        w.update_states()
+        w.react()
+    assert (w.cells == PLANT).sum() < plants * 0.3   # o fogo correu pela fileira
+
+
+def test_fire_in_a_closed_box_goes_out_when_the_air_runs_out(monkeypatch):
+    _no_heat_loss(monkeypatch)
+    w = World(20, 20, seed=54, space_temp=ROOM_TEMP)
+    for x in range(20):
+        for y in range(20):
+            edge = x in (0, 19) or y in (0, 19)
+            w.paint(x, y, GLASS if edge else PLANT, temp=ROOM_TEMP)
+    w.erase(5, 5)
+    w.paint(5, 5, AIR)                               # um pouquinho de ar lá dentro
+    w.erase(6, 5)
+    w.paint(6, 5, AIR)
+    w.heat(5, 6, 900)                                # acende a planta encostada no ar
+    for _ in range(100):
+        w.update_pressure()
+        w.exchange_heat()
+        w.update_states()
+        w.react()
+    assert (w.cells == AIR).sum() < 2                # o fogo gastou o ar...
+    assert (w.cells == PLANT).sum() > 250            # ... e se apagou: quase tudo continua planta

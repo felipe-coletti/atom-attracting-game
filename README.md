@@ -1,12 +1,12 @@
 # Atom Attracting Game
 
-Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula atrai todas as outras**. Em vez de cair "para baixo", a matéria se junta em planetas redondos: o que é mais denso vai para o núcleo, e líquidos e gases formam oceanos e atmosferas. Todo material tem três estados (sólido, líquido e gasoso), com temperaturas em kelvin baseadas nos valores reais, calor latente e um balanço de calor que deixa planetas grandes com núcleo quente e superfície fria. Só planetas grandes o bastante seguram uma atmosfera, sementes viram plantas, e plantas enterradas viram petróleo, carvão, grafite e diamante.
+Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula atrai todas as outras**. Em vez de cair "para baixo", a matéria se junta em planetas redondos: o que é mais denso vai para o núcleo, e líquidos e gases formam oceanos e atmosferas. Todo material tem três estados (sólido, líquido e gasoso), com temperaturas em kelvin baseadas nos valores reais, calor latente e um balanço de calor que deixa planetas grandes com núcleo quente e superfície fria. Só planetas grandes o bastante seguram uma atmosfera, sementes viram plantas, plantas enterradas viram petróleo, carvão, grafite e diamante, e combustíveis pegam fogo quando há ar.
 
 | Materiais | Temperatura (`T`) |
 | --------- | ----------------- |
 | ![Planeta de exemplo em camadas: núcleo interno sólido, núcleo externo líquido, manto, crosta com continentes e florestas, oceano e atmosfera](screenshots/planet.png) | ![O mesmo planeta na visão de temperatura: núcleo a milhares de kelvin, superfície e atmosfera frias](screenshots/planet-temperature.png) |
 
-O planeta de exemplo (tecla `P` no jogo), parecido com os diagramas das camadas da Terra: núcleo interno de ferro sólido, núcleo externo de ferro líquido, manto de basalto, crosta com continentes, florestas, deserto e lago, oceano de água salgada, uma ilha vulcânica e a atmosfera. Lá dentro há carvão, grafite, um bolsão de petróleo e diamantes no fundo do manto. O espaço está a 260 K, fazendo o papel de um Sol.
+O planeta de exemplo (tecla `P` no jogo), parecido com os diagramas das camadas da Terra: núcleo interno de ferro sólido, núcleo externo de ferro líquido, manto de basalto, crosta com continentes, florestas, deserto e lago, oceano de água salgada, uma ilha vulcânica e a atmosfera, com um pouco de gás carbônico. Lá dentro há carvão, grafite, um bolsão de petróleo e diamantes no fundo do manto. O espaço está a 260 K, fazendo o papel de um Sol.
 
 ## Como rodar
 
@@ -21,7 +21,7 @@ python main.py
 |---|---|
 | Clique na paleta | Escolhe o elemento (a paleta fica na barra inferior) |
 | `1` – `9`, `0` | Os 10 primeiros elementos: Areia, Terra, Água, Água salgada, Sal, Basalto, Obsidiana, Vidro, Ferro, Ar |
-| `Tab` / `Shift+Tab` | Próximo / anterior elemento (inclui Semente, Planta, Petróleo, Carvão, Grafite e Diamante) |
+| `Tab` / `Shift+Tab` | Próximo / anterior elemento (inclui Gás carbônico, Semente, Planta, Petróleo, Carvão, Grafite e Diamante) |
 | `Q` / `E` | Ferramentas de esfriar / esquentar partículas (`Shift` = 5x mais rápido) |
 | `↑` / `↓` | Temperatura do pincel: em quantos K os elementos são pintados (50 K por toque, `Shift` = 500 K) |
 | `R` | Volta a temperatura do pincel para 293 K (20 °C) |
@@ -58,8 +58,9 @@ Todas as temperaturas estão em **kelvin** e seguem os valores reais.
 | Planta | — | — | Não se move sozinha e é mais densa que a água: alagada, fica no lugar. |
 | Petróleo | 230 K | 620 K | Líquido leve: boia na água e sobe por areia e terra. |
 | Carvão, Grafite, Diamante | — | — | Carbono: só derrete perto de 3.900 K. O grafite e o diamante conduzem muito bem o calor. |
+| Gás carbônico | 194 K | 195 K | Produto da combustão. Mais pesado que o ar, se acumula embaixo, e não alimenta o fogo. Abaixo de ~195 K vira gelo seco. |
 
-Matéria orgânica não derrete: acima de 600 K, plantas e sementes viram carvão.
+Matéria orgânica não derrete: coberta e sem ar, acima de 600 K, planta e semente viram carvão (pirólise); com ar, pegam fogo.
 
 **Lava que esfria devagar vira basalto; lava que esfria rápido vira obsidiana.** É o que acontece na natureza: a obsidiana se forma quando a lava esfria rápido demais para cristalizar. No jogo, "rápido" é perder mais de `QUENCH_RATE` J num tick, o que acontece quando a lava toca água, fica exposta ao vácuo ou recebe a ferramenta de esfriar. A lava que esfria aos poucos no fundo do planeta vira basalto. Vale para qualquer lava, venha ela de basalto, obsidiana ou terra derretidos.
 
@@ -78,6 +79,19 @@ Sólidos rígidos andam na direção da força e só às vezes tombam pelas diag
 - **Carvão ou grafite** muito fundo (15 camadas) e quente (1.200 K) vira **diamante**. Diamante raso e quente demais (1.900 K) volta a ser grafite, como na natureza.
 
 As transformações levam alguns segundos: cada uma tem uma chance pequena por tick.
+
+### Fogo
+
+O fogo não é um elemento: é a **combustão** de materiais inflamáveis quando passam da temperatura de ignição e há ar por perto (a até 3 células: a atmosfera é feita de partículas espalhadas, cada uma representando o gás em volta dela).
+
+| Combustível | Ignição | Vira |
+|---|---|---|
+| Planta, Semente | 520 K | gás carbônico ou vapor d'água |
+| Petróleo (líquido ou vapor) | 480 K | gás carbônico ou vapor d'água |
+| Carvão | 700 K | gás carbônico |
+| Grafite, Diamante | 1.000 K | gás carbônico |
+
+O combustível vira gás na temperatura de uma chama (~1.700 K), que brilha em laranja e amarelo, e **aquece os vizinhos**, que podem pegar fogo também. É assim que o incêndio corre por uma floresta contínua (o capim e as copas encostadas ligam as árvores), mas não pula vãos. Cada queima pode gastar uma partícula de ar (o oxigênio): num espaço fechado, o fogo se apaga quando o ar acaba. Para acender, use a ferramenta de esquentar (`E`) ou encoste lava.
 
 ### Atmosfera
 

@@ -42,7 +42,7 @@ from array import array
 import numpy as np
 
 from particles import (
-    BOIL, BRINE, COAL, DENSITY, DIAMOND, DIFFUSIVITY, DIRT, EMISSIVITY, EMPTY,
+    AIR, BOIL, BRINE, BURN_PRODUCTS, COAL, IGNITION, DENSITY, DIAMOND, DIFFUSIVITY, DIRT, EMISSIVITY, EMPTY,
     FREEZES_INTO, GAS, GRAPHITE, HEAT_CAPACITY, LIQUID, MATERIALS, MELT, OIL, PLANT,
     PRESSURE_BOIL, PRESSURE_MELT, QUENCH_INTO, RADIOGENIC, RIGID, ROOM_TEMP, SALT, SEED,
     SOLID, SPEED, WATER, energies_for, energy_for, natural_states, state_for, state_from_energy,
@@ -96,6 +96,16 @@ GRAPHITE_TEMP = 1000.0     # carvão enterrado acima disso vira grafite
 DIAMOND_DEPTH = 15         # carvão ou grafite tão fundo e quente vira diamante...
 DIAMOND_TEMP = 1200.0
 DIAMOND_BREAKDOWN_TEMP = 1900.0  # ... e diamante raso e quente demais volta a ser grafite
+
+# ---- combustão (World._burn) ----------------------------------------------------
+BURN_CHANCE = 0.6          # chance por tick de um combustível quente, encostado em ar, queimar
+FLAME_TEMP = 1700.0        # temperatura dos gases da queima (uma chama)
+BURN_HEAT = 600.0          # J que cada queima passa a cada vizinho (8): é assim que o fogo se espalha
+AIR_REACH = 3              # ar a até essa distância (células) alimenta o fogo
+AIR_USE = 0.3              # chance de cada queima gastar a partícula de ar (cada uma alimenta ~3)
+_IGNITION = np.full(256, np.inf)
+for _m, _t in IGNITION.items():
+    _IGNITION[_m] = _t
 
 # As 8 vizinhanças, em ordem de ângulo (0°, 45°, 90°, ...).
 DIRECTIONS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
@@ -538,6 +548,7 @@ class World:
             return
         self._dissolve_salt(box)
         self._separate_brine(box)
+        self._burn(box)
         self._grow_plants(box)
         self._fossilize(box)
 
@@ -606,6 +617,55 @@ class World:
         to_salt = self.np_rng.random(len(xs)) < 0.5
         self._convert(xs[to_salt], ys[to_salt], SALT)
         self._convert(xs[~to_salt], ys[~to_salt], WATER, GAS)
+
+    def _burn(self, box):
+        """Combustão: combustível acima da temperatura de ignição e encostado em ar.
+
+        A célula vira gás quente (gás carbônico ou vapor d'água, na temperatura
+        de uma chama), gasta uma célula de ar vizinha (o oxigênio) e aquece os
+        vizinhos, que podem pegar fogo também. Sem ar não há fogo: num espaço
+        fechado, ele se apaga quando o ar acaba.
+        """
+        cells, temp = self.cells[box], self.temp[box]
+        hot = temp >= _IGNITION[cells]
+        if not hot.any():
+            return
+        x0, y0 = box[0].start, box[1].start
+        for x, y in self._lucky(box, hot, BURN_CHANCE):
+            x, y = x + x0, y + y0
+            fuel = int(self.cells[x, y])
+            if fuel not in BURN_PRODUCTS:
+                continue
+            neighbours = [n for n in (self._cell(x, y, d) for d in range(8)) if n is not None]
+            air = self._air_near(x, y)
+            if not air:
+                continue
+            if self.rng.random() < AIR_USE:                       # o oxigênio é gasto
+                ax, ay = air[self.rng.randrange(len(air))]
+                self._clear(np.array([ax]), np.array([ay]))
+            for n in neighbours:
+                if self.cells[n] != EMPTY:
+                    self.energy[n] += BURN_HEAT
+            self.temp[x, y] = FLAME_TEMP
+            product = self.rng.choice(BURN_PRODUCTS[fuel])
+            self._convert(np.array([x]), np.array([y]), product, GAS)
+
+    def _air_near(self, x, y):
+        """Células de ar (gás) a até AIR_REACH células de (x, y).
+
+        A atmosfera é feita de partículas espalhadas, com vácuo entre elas: cada
+        partícula de ar representa a região de gás em volta dela.
+        """
+        r = AIR_REACH
+        x0, x1 = max(x - r, 0), min(x + r + 1, self.width)
+        y0, y1 = max(y - r, 0), min(y + r + 1, self.height)
+        ax, ay = np.nonzero((self.cells[x0:x1, y0:y1] == AIR) & (self.state[x0:x1, y0:y1] == GAS))
+        return list(zip((ax + x0).tolist(), (ay + y0).tolist()))
+
+    def _touches_air(self, xs, ys):
+        """Quais das células dadas têm ar (gás) a até AIR_REACH células."""
+        air = _dilate((self.cells == AIR) & (self.state == GAS), AIR_REACH)
+        return air[xs, ys]
 
     def _gravity_dir(self, x, y):
         """Índice (0 a 7) da vizinhança mais próxima da direção da gravidade."""
@@ -693,8 +753,10 @@ class World:
         buried = organic & (depth >= BURIAL_DEPTH) & chance
         carbon = (mat == COAL) | (mat == GRAPHITE)
         rules = [
-            # Planta ou semente muito quente vira carvão em qualquer lugar (pirólise).
-            (organic & (temp >= CHAR_TEMP), COAL),
+            # Planta ou semente muito quente, coberta e sem ar vira carvão
+            # (pirólise). Na superfície ela continua planta e pega fogo quando
+            # houver ar (ver _burn).
+            (organic & (temp >= CHAR_TEMP) & (depth >= 1) & ~self._touches_air(xs, ys), COAL),
             # Planta enterrada: morna vira petróleo; mais quente, carvão.
             (buried & (temp >= OIL_WINDOW[0]) & (temp < OIL_WINDOW[1]), OIL),
             (buried & (temp >= OIL_WINDOW[1]), COAL),

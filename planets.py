@@ -8,7 +8,7 @@ import math
 import numpy as np
 
 from particles import (
-    AIR, BASALT, BRINE, COAL, DIAMOND, DIRT, EMPTY, GLASS, GRAPHITE, IRON, OBSIDIAN, OIL,
+    AIR, BASALT, BRINE, CO2, COAL, DIAMOND, DIRT, EMPTY, GLASS, GRAPHITE, IRON, OBSIDIAN, OIL,
     PLANT, SALT, SAND, SEED, SOLID, WATER, energies_for, natural_states,
 )
 from simulation import World
@@ -153,7 +153,7 @@ def earth(world: World, seed: int = 1):
                  # Na crosta a temperatura sobe devagar perto da superfície e
                  # rápido perto da base, como na crosta real.
                  surface_temp + (mantle_temp - surface_temp)
-                 * np.clip(depth / (crust + 3), 0, 1) ** 2))
+                 * np.clip(depth / (crust + 3), 0, 1) ** 3))
 
     solid = r <= surface
     layer = np.full(r.shape, EMPTY, dtype=np.uint8)
@@ -185,8 +185,15 @@ def earth(world: World, seed: int = 1):
     dome = land & _angle_in(theta, other_at - other_half * 0.3, other_half * 0.45) \
         & (depth >= 2) & (depth < crust + 2)
     layer[dome] = BASALT
-    oil = land & _angle_in(theta, other_at - other_half * 0.3, other_half * 0.3) \
-        & (depth >= 3.5) & (depth < 5.5)
+    # O bolsão é um retângulo alinhado à grade: assim o teto e as paredes têm
+    # rocha dos dois lados em qualquer direção da gravidade (ver "arco" em
+    # simulation.py) e o petróleo fica preso.
+    oil_at = other_at - other_half * 0.3
+    oil_r = R + float(waves(np.array([oil_at]))[0]) - 5.5
+    ox, oy = int(cx + oil_r * math.cos(oil_at)), int(cy + oil_r * math.sin(oil_at))
+    oil = np.zeros(r.shape, dtype=bool)
+    oil[ox - 2:ox + 3, oy - 1:oy + 2] = True
+    oil &= dome
     layer[oil] = OIL
     graphite = land & _angle_in(theta, main_at - main_half * 0.2, 0.06) \
         & (depth >= 9) & (depth < 11)
@@ -226,6 +233,9 @@ def earth(world: World, seed: int = 1):
     height = r - top
     air = above & (rng.random(r.shape) < 0.5 * np.exp(-height / 8.0))
     fill(world, xs[air], ys[air], AIR, 270.0 - 1.5 * height[air])
+    # Um pouco de gás carbônico misturado ao ar perto da superfície.
+    co2 = air & (height < 8) & (rng.random(r.shape) < 0.04)
+    fill(world, xs[co2], ys[co2], CO2, 280.0)
     vapor = (world.cells == EMPTY) & (r > top) & (height < 6) & (rng.random(r.shape) < 0.03)
     fill(world, xs[vapor], ys[vapor], WATER, 380.0)
 
@@ -235,10 +245,21 @@ def earth(world: World, seed: int = 1):
 
 
 def _plant_forests(world: World, rng, soil, cx, cy):
-    """Árvores (troncos para cima, contra a gravidade) e sementes sobre o solo."""
+    """Capim, árvores (troncos para cima, contra a gravidade) e sementes sobre o solo.
+
+    O capim cobre quase todo o solo e as copas das árvores se encostam: a
+    floresta é contínua, então um incêndio consegue correr por ela.
+    """
     xs, ys = np.nonzero(soil & (world.cells == DIRT))
+    grass = []
+    for x, y in zip(xs.tolist(), ys.tolist()):
+        ux, uy = x + 0.5 - cx, y + 0.5 - cy
+        norm = math.hypot(ux, uy)
+        px, py = int(round(x + ux / norm)), int(round(y + uy / norm))
+        if world.cells[px, py] in (EMPTY, AIR) and rng.random() < 0.8:
+            grass.append((px, py))
     order = rng.permutation(len(xs))
-    for k in order[: len(xs) // 5]:
+    for k in order[: len(xs) // 3]:
         x, y = int(xs[k]), int(ys[k])
         ux, uy = x + 0.5 - cx, y + 0.5 - cy
         norm = math.hypot(ux, uy)
@@ -256,14 +277,18 @@ def _plant_forests(world: World, rng, soil, cx, cy):
             continue
         # Copa: alguns galhos em volta da ponta do tronco.
         tx, ty = trunk[-1]
-        crown = [(tx + ox, ty + oy) for ox in (-1, 0, 1) for oy in (-1, 0, 1)
-                 if rng.random() < 0.6]
+        crown = [(tx + ox, ty + oy) for ox in range(-2, 3) for oy in range(-2, 3)
+                 if ox * ox + oy * oy <= 5 and rng.random() < 0.6]
         cells = [(px, py) for px, py in trunk + crown
                  if 0 <= px < world.width and 0 <= py < world.height
                  and world.cells[px, py] in (EMPTY, AIR)]
         if cells:
             px, py = zip(*cells)
             fill(world, px, py, PLANT, 290.0)
+    grass = [(px, py) for px, py in grass if world.cells[px, py] in (EMPTY, AIR)]
+    if grass:
+        px, py = zip(*grass)
+        fill(world, px, py, PLANT, 290.0)
     seeds = soil & (rng.random(soil.shape) < 0.05)
     sx, sy = np.nonzero(seeds)
     for x, y in zip(sx.tolist(), sy.tolist()):

@@ -35,6 +35,7 @@ OIL = 13
 COAL = 14
 GRAPHITE = 15
 DIAMOND = 16
+CO2 = 17
 
 SOLID = 0
 LIQUID = 1
@@ -229,6 +230,30 @@ MATERIALS: dict[int, Material] = {
         liquid=_CARBON_LIQUID,
         gas=_CARBON_VAPOR,
     ),
+    # Produto da combustão. Na pressão da superfície o gelo seco passa direto a
+    # gás (sublima) a ~195 K; aqui há uma faixa líquida mínima. Mais pesado que
+    # o ar, ele se acumula embaixo, e não alimenta o fogo.
+    CO2: Material(
+        "Gás carbônico", melt=194, boil=195, latent_fusion=200.0, latent_vapor=370.0,
+        powder=True,
+        solid=Phase("Gelo seco", (230, 235, 240), 1.56, 0.8, 1.2, 0.05),
+        liquid=Phase("CO₂ líquido", (215, 220, 230), 1.1, 1.5, 1.6, 0.05),
+        gas=_gas("Gás carbônico", (80, 74, 72), 0.09),
+    ),
+}
+
+# ---- combustão ------------------------------------------------------------------
+# Combustíveis: temperatura de ignição (K) e o que a queima produz. Só queimam
+# encostados em ar (ver World._burn).
+IGNITION = {
+    PLANT: 520.0, SEED: 520.0,      # madeira: ~250 °C
+    OIL: 480.0,                     # petróleo e seu vapor
+    COAL: 700.0,
+    GRAPHITE: 1000.0, DIAMOND: 1000.0,  # carbono puro só queima bem quente
+}
+BURN_PRODUCTS = {
+    PLANT: (CO2, WATER), SEED: (CO2, WATER), OIL: (CO2, WATER),
+    COAL: (CO2,), GRAPHITE: (CO2,), DIAMOND: (CO2,),
 }
 
 # ---- tabelas indexadas por [material] ou [material, estado] ------------------

@@ -52,4 +52,5 @@ def test_earth_layers_and_deposits_survive_a_while():
     center = W // 2, H // 2
     assert w.state[center] == SOLID
     assert w.state[_at_radius(w, 0.47)] == LIQUID
-    assert (w.cells == OIL).sum() == oil      # o petróleo continua preso
+    # O petróleo continua preso (pode até aumentar: planta enterrada vira petróleo).
+    assert (w.cells == OIL).sum() >= oil

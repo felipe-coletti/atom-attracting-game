@@ -3,15 +3,16 @@ import numpy as np
 import pygame
 
 from particles import (
-    AIR, BASALT, BRINE, COAL, COLOR, DIAMOND, DIRT, EMPTY, GLASS, GRAPHITE, IRON, MATERIALS,
-    OBSIDIAN, OIL, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, STATE_NAMES, WATER, state_for,
+    AIR, BASALT, BRINE, CO2, COAL, COLOR, DIAMOND, DIRT, EMPTY, GAS, GLASS, GRAPHITE, IRON,
+    MATERIALS, OBSIDIAN, OIL, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, STATE_NAMES, WATER,
+    state_for,
 )
 import planets
 from simulation import World
 
 GRID_W, GRID_H = 360, 270
 CELL = 3
-PALETTE_COLS = 8        # elementos por fileira na paleta da barra
+PALETTE_COLS = 9        # elementos por fileira na paleta da barra
 PALETTE_ROW_H = 18
 TEXT_ROW_H = 14
 HUD_H = 2 * PALETTE_ROW_H + 3 * TEXT_ROW_H + 10
@@ -20,7 +21,7 @@ HEAT_RATE = 40          # kelvin por frame com a ferramenta de esquentar/esfriar
 SPACE_STEP = 10         # kelvin por toque em [ ou ]
 PAINT_STEP = 50         # kelvin por toque nas setas (Shift: 10x)
 MAX_PAINT_TEMP = 5000
-SPACE_COLOR = (15, 15, 25)
+SPACE_COLOR = (4, 4, 8)  # o vazio onde o jogador cria os corpos celestes
 
 # Elementos: os 10 primeiros têm tecla (1 a 9 e 0); todos podem ser escolhidos
 # clicando na paleta ou com Tab / Shift+Tab. Q e E são as ferramentas de
@@ -28,7 +29,7 @@ SPACE_COLOR = (15, 15, 25)
 _NUMBER_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5,
                 pygame.K_6, pygame.K_7, pygame.K_8, pygame.K_9, pygame.K_0]
 _ELEMENT_ORDER = [SAND, DIRT, WATER, BRINE, SALT, BASALT, OBSIDIAN, GLASS, IRON, AIR,
-                  SEED, PLANT, OIL, COAL, GRAPHITE, DIAMOND]
+                  CO2, SEED, PLANT, OIL, COAL, GRAPHITE, DIAMOND]
 ELEMENTS = []
 for _i, _m in enumerate(_ELEMENT_ORDER):
     _key = _NUMBER_KEYS[_i] if _i < len(_NUMBER_KEYS) else None
@@ -48,6 +49,7 @@ HELP = ("Esq: usar  Dir: apagar  Roda: tamanho  Tab: elemento  Cima/Baixo: temp.
 PALETTE = COLOR.reshape(-1, 3).copy()
 PALETTE[EMPTY * 3:EMPTY * 3 + 3] = SPACE_COLOR
 GLOW_COLOR = np.array([200, 60, 40], dtype=np.float32)
+FLAME_COLOR = np.array([255, 165, 50], dtype=np.float32)
 
 
 def material_colors(world: World) -> np.ndarray:
@@ -60,6 +62,11 @@ def material_colors(world: World) -> np.ndarray:
     if hot.any():  # só faz a conta do brilho onde há sólido quente
         glow = np.minimum((world.temp[hot] - 1000) / 2000.0, 0.35)[:, None].astype(np.float32)
         rgb[hot] = rgb[hot] * (1 - glow) + GLOW_COLOR * glow
+    # Gás muito quente brilha como chama: é assim que o fogo aparece.
+    flame = (world.temp > 700) & (world.state == GAS) & (world.cells != EMPTY)
+    if flame.any():
+        f = np.minimum((world.temp[flame] - 700) / 800.0, 0.9)[:, None].astype(np.float32)
+        rgb[flame] = rgb[flame] * (1 - f) + FLAME_COLOR * f
     return rgb
 
 
