@@ -42,11 +42,11 @@ from array import array
 import numpy as np
 
 from particles import (
-    AIR, BOIL, BRINE, BURN_PRODUCTS, COAL, IGNITION, DENSITY, DIAMOND, DIFFUSIVITY, DIRT, EMISSIVITY, EMPTY,
-    FREEZES_INTO, GAS, GRAPHITE, HEAT_CAPACITY, LIQUID, MATERIALS, MELT, OIL, PLANT,
-    PRESSURE_BOIL, PRESSURE_MELT, QUENCH_INTO, RADIOGENIC, RIGID, ROOM_TEMP, SALT, SEED,
-    SOLID, SPEED, WATER, energies_for, energy_for, natural_states, state_for, state_from_energy,
-    temperature_from_energy,
+    AIR, BOIL, BRINE, BURN_PRODUCTS, COAL, DENSITY, DIAMOND, DIFFUSIVITY, DIRT, EMISSIVITY,
+    EMPTY, FREEZES_INTO, GAS, GRAPHITE, HEAT_CAPACITY, IGNITION, LIQUID, MATERIALS, MELT, OIL,
+    PLANT, PRESSURE_BOIL, PRESSURE_MELT, QUENCH_INTO, RADIOGENIC, RIGID, ROOM_TEMP, SALT, SAND,
+    SEED, SOLID, SPEED, WATER, energies_for, energy_for, natural_states, state_for,
+    state_from_energy, temperature_from_energy,
 )
 
 FALLOFF = 1.0              # força ∝ 1 / r^FALLOFF
@@ -84,7 +84,9 @@ MAX_TEMP = 6000.0
 DISSOLVE_CHANCE = 0.05     # sal encostado em água doce: os dois viram água salgada
 GERMINATE_CHANCE = 0.02    # semente pousada na terra, com céu livre acima
 GERMINATE_TEMP = (275.0, 320.0)
-LAND_PLANT_SIZE = (6, 14)  # células que uma planta pode crescer
+LAND_PLANT_SIZE = (6, 14)  # células que uma planta na terra pode crescer
+SAND_PLANT_SIZE = (2, 4)   # ... e uma planta na areia (pequena)
+LOOSE_PLANT_SPEED = 1.0    # velocidade de uma planta que perdeu o apoio e está caindo
 GROW_CHANCE = 0.03
 GROW_TEMP = (260.0, 330.0)
 BRANCH_CHANCE = 0.15       # chance de a ponta continuar crescendo e abrir um galho
@@ -335,6 +337,8 @@ class World:
         self.boil = np.zeros((width, height))
         self.cooling = np.zeros((width, height))  # J perdidos no último tick
         self.life = np.zeros((width, height), dtype=np.uint8)  # quanto uma planta ainda cresce
+        # Plantas que perderam a ligação com o chão e estão caindo (ver update_support).
+        self.loose = np.zeros((width, height), dtype=bool)
         # Onde cada partícula estava (índice x * altura + y) quando o campo
         # gravitacional foi calculado: o campo inclui a atração dela naquele
         # lugar, que o movimento desconta depois que ela sai de lá.
@@ -448,6 +452,31 @@ class World:
         self.depth[box] = depth
         self.melt[box] = MELT[c] * (1.0 + PRESSURE_MELT[c] * depth)
         self.boil[box] = BOIL[c] * (1.0 + PRESSURE_BOIL[c] * depth)
+        self.update_support(box)
+
+    def update_support(self, box=None):
+        """Marca as plantas que perderam a ligação com o chão.
+
+        Uma planta está presa se encosta (8 vizinhos) num sólido que não é
+        planta, ou numa planta presa: a árvore se sustenta pelo pé do tronco e
+        o galho pela árvore. As outras ficam soltas e caem como sólidos.
+        """
+        self.loose.fill(False)
+        box = box or self._dense_box()
+        if box is None:
+            return
+        c, st = self.cells[box], self.state[box]
+        plant = c == PLANT
+        if not plant.any():
+            return
+        ground = (c != EMPTY) & (st == SOLID) & ~plant
+        anchored = plant & _dilate(ground, 1)
+        while True:
+            grown = plant & _dilate(anchored, 1)
+            if (grown == anchored).all():
+                break
+            anchored = grown
+        self.loose[box] = plant & ~anchored
 
     def _temperature(self, box=None):
         """Temperatura de toda a grade (0 no vácuo), calculada só dentro do retângulo."""
@@ -577,6 +606,7 @@ class World:
         self.energy[xs, ys] = 0.0
         self.temp[xs, ys] = 0.0
         self.life[xs, ys] = 0
+        self.loose[xs, ys] = False
 
     def _escape_gas(self):
         """Gás que chega à borda do mundo escapa para o espaço."""
@@ -705,10 +735,11 @@ class World:
             below = self._cell(x, y, d)
             if below is None:
                 continue
-            if self.cells[below] != DIRT or self.state[below] != SOLID:
+            if self.state[below] != SOLID or self.cells[below] not in (DIRT, SAND):
                 continue
+            size = LAND_PLANT_SIZE if self.cells[below] == DIRT else SAND_PLANT_SIZE
             self._convert(np.array([x]), np.array([y]), PLANT, SOLID)
-            self.life[x, y] = self.rng.randint(*LAND_PLANT_SIZE)
+            self.life[x, y] = self.rng.randint(*size)
 
         # Crescimento: a ponta da planta (life > 0) cresce para cima, às vezes
         # torta, e às vezes abre um galho.
@@ -829,6 +860,7 @@ class World:
         lo_l = array("b", np.pad(lo, 1, constant_values=-1).tobytes())
         pot_l = array("d", np.pad(pot, 1).astype(np.float64).tobytes())
         temp_l = array("d", np.pad(self.temp[box], 1).astype(np.float64).tobytes())
+        loose_l = bytearray(np.pad(self.loose[box], 1).tobytes())
         gmag_l = array("d", np.pad(np.hypot(fx, fy), 1).astype(np.float64).tobytes())
         fx_l = array("d", np.pad(fx, 1).astype(np.float64).tobytes())
         fy_l = array("d", np.pad(fy, 1).astype(np.float64).tobytes())
@@ -848,7 +880,7 @@ class World:
         xs, ys = np.nonzero(cells)
         st_p = state_grid[xs, ys]
         if SKIP_STUCK:
-            mobile = self._mobile(cells, state_grid, (xs + 1) * hp + (ys + 1),
+            mobile = self._mobile(cells, state_grid, self.loose[box], (xs + 1) * hp + (ys + 1),
                                   angle[xs, ys], st_p)
             # Só uma fração do gás se move a cada tick (o gás é a maior parte do
             # trabalho numa atmosfera, e a forma dela não depende da velocidade).
@@ -916,6 +948,8 @@ class World:
             # líquidos ficam mais fluidos ao esquentar (de 1x na fusão a 2x na
             # ebulição) e gases mais agitados (+1x a cada 500 K, até 3x).
             speed = speed_tab[key]
+            if m == PLANT and loose_l[src[i]]:
+                speed = LOOSE_PLANT_SPEED  # perdeu o apoio: cai
             if st == LIQUID:
                 f = (temp_l[src[i]] - melt_l[m]) / max(1, boil_l[m] - melt_l[m])
                 speed *= 1.0 + (0.0 if f < 0 else 1.0 if f > 1 else f)
@@ -1024,7 +1058,7 @@ class World:
             energy = np.pad(self.energy[box], 1).ravel() + np.frombuffer(gains, dtype=np.float64)
             np.maximum(energy, 0.0, out=energy)
             self.energy[box] = energy[perm].reshape(w + 2, hp)[inner]
-            for arr in (self.temp, self.melt, self.boil, self.life):
+            for arr in (self.temp, self.melt, self.boil, self.life, self.loose):
                 arr[box] = np.pad(arr[box], 1).ravel()[perm].reshape(w + 2, hp)[inner]
             origin = np.frombuffer(origin_l, dtype=np.int64)[perm]
             self.field_origin[box] = origin.reshape(w + 2, hp)[inner]
@@ -1035,12 +1069,12 @@ class World:
         angle = np.arctan2(fy, fx) / EIGHTH
         flat = (xs + 1) * (self.height + 2) + (ys + 1)
         mask = np.zeros(self.cells.shape, dtype=bool)
-        mask[xs, ys] = self._mobile(self.cells, self.state, flat, angle[xs, ys],
+        mask[xs, ys] = self._mobile(self.cells, self.state, self.loose, flat, angle[xs, ys],
                                     self.state[xs, ys])
         return mask
 
     @staticmethod
-    def _mobile(cells: np.ndarray, state_grid: np.ndarray, flat: np.ndarray,
+    def _mobile(cells: np.ndarray, state_grid: np.ndarray, loose: np.ndarray, flat: np.ndarray,
                 angle: np.ndarray, state: np.ndarray) -> np.ndarray:
         """Quais das partículas dadas têm alguma chance de se mover neste tick.
 
@@ -1087,7 +1121,8 @@ class World:
                 ok |= (dens_p[nb] < mi) & (liq | ~rigid_p[nb]) & (dist <= limit)
             mobile[idx] = ok
 
-        # Quem não anda sozinho (plantas, velocidade 0) nunca entra no laço:
-        # só se move quando outro o empurra.
-        still = SPEED[cells[flat // hp - 1, flat % hp - 1], state] == 0
+        # Quem não anda sozinho (plantas presas, velocidade 0) nunca entra no
+        # laço: só se move quando outro o empurra.
+        px, py = flat // hp - 1, flat % hp - 1
+        still = (SPEED[cells[px, py], state] == 0) & ~loose[px, py]
         return mobile & ~still

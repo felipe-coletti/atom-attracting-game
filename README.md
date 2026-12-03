@@ -54,8 +54,8 @@ Todas as temperaturas estão em **kelvin** e seguem os valores reais.
 | Sal | 1074 K | 1738 K | Pó. **Dissolve em água doce**: os dois viram água salgada. |
 | Água salgada | 252 K | 375 K | Congela abaixo da água doce. **Ao ferver, se separa em vapor e sal.** |
 | Ar | 60 K | 80 K | Nitrogênio e oxigênio: liquefaz e congela só muito frio. |
-| Semente | — | — | Pó. Germina na terra (ver abaixo); na água afunda e fica dormente. |
-| Planta | — | — | Não se move sozinha e é mais densa que a água: alagada, fica no lugar. |
+| Semente | — | — | Pó. Germina na terra ou na areia (ver abaixo); na água afunda e fica dormente. |
+| Planta | — | — | Presa ao chão, não se move; solta, cai. Mais densa que a água: alagada, fica no lugar. |
 | Petróleo | 230 K | 620 K | Líquido leve: boia na água e sobe por areia e terra. |
 | Carvão, Grafite, Diamante | — | — | Carbono: só derrete perto de 3.900 K. O grafite e o diamante conduzem muito bem o calor. |
 | Gás carbônico | 194 K | 195 K | Produto da combustão. Mais pesado que o ar, se acumula embaixo, e não alimenta o fogo. Abaixo de ~195 K vira gelo seco. |
@@ -73,7 +73,8 @@ Sólidos rígidos andam na direção da força e só às vezes tombam pelas diag
 
 ### Vida e fósseis
 
-- **Sementes** pousadas na terra germinam se tiverem céu livre acima (vácuo ou ar) e temperatura amena (275–320 K), e viram plantas que crescem para cima, às vezes tortas e com galhos. Debaixo d'água ficam dormentes.
+- **Sementes** pousadas na terra ou na areia germinam se tiverem céu livre acima (vácuo ou ar) e temperatura amena (275–320 K). Na terra viram plantas de até 14 células, que crescem para cima, às vezes tortas e com galhos; na areia, plantas pequenas, de 2 a 4. Debaixo d'água ficam dormentes.
+- **Plantas se apoiam no chão.** Uma planta fica presa se encosta num sólido que não é planta, ou numa planta presa: a árvore se sustenta pelo pé do tronco, e o galho pela árvore. Se perder essa ligação (por exemplo, se a terra embaixo for apagada), ela cai como um sólido.
 - **Planta enterrada** (com pelo menos 3 camadas por cima) vira **petróleo** se estiver morna (320–450 K) e **carvão** se estiver mais quente.
 - **Carvão** enterrado acima de 1.000 K vira **grafite**.
 - **Carvão ou grafite** muito fundo (15 camadas) e quente (1.200 K) vira **diamante**. Diamante raso e quente demais (1.900 K) volta a ser grafite, como na natureza.

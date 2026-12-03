@@ -764,3 +764,57 @@ def test_fire_in_a_closed_box_goes_out_when_the_air_runs_out(monkeypatch):
         w.react()
     assert (w.cells == AIR).sum() < 2                # o fogo gastou o ar...
     assert (w.cells == PLANT).sum() > 250            # ... e se apagou: quase tudo continua planta
+
+
+
+# ---- plantas sem apoio e na areia ---------------------------------------------
+
+def _tree(w, x, top, height):
+    for y in range(top - height, top):
+        w.paint(x, y, PLANT)
+
+
+def test_a_tree_on_the_ground_stays_put():
+    w = World(30, 60, seed=60)
+    _ground(w, DIRT, 40)
+    _tree(w, 15, 40, 8)
+    for _ in range(40):
+        w.step()
+    assert (w.cells[15, 32:40] == PLANT).all()
+
+
+def test_a_tree_that_loses_its_ground_falls():
+    w = World(30, 60, seed=61)
+    _ground(w, BASALT, 50)
+    for x in range(30):
+        for y in range(40, 50):
+            w.paint(x, y, DIRT)
+    _tree(w, 15, 40, 8)
+    for x in range(8, 23):                    # abre um buraco largo embaixo da árvore
+        for y in range(40, 50):
+            w.erase(x, y)
+    for _ in range(80):
+        w.step()
+    ys = np.nonzero(w.cells == PLANT)[1]
+    assert len(ys) == 8 and ys.min() > 40     # caiu até o fundo do buraco
+
+
+def test_branches_hang_on_the_tree():
+    w = World(30, 60, seed=62)
+    _ground(w, DIRT, 40)
+    _tree(w, 15, 40, 8)
+    for x in (13, 14, 16, 17):
+        w.paint(x, 33, PLANT)                 # galhos presos no tronco
+    w.update_pressure()
+    assert not w.loose.any()
+
+
+def test_seed_on_sand_grows_a_small_plant(monkeypatch):
+    monkeypatch.setattr(simulation, "GERMINATE_CHANCE", 1.0)
+    w = World(30, 60, seed=63)
+    _ground(w, SAND, 40)
+    w.paint(15, 39, SEED)
+    _settle(w)
+    w.react()
+    assert w.cells[15, 39] == PLANT
+    assert simulation.SAND_PLANT_SIZE[0] <= w.life[15, 39] <= simulation.SAND_PLANT_SIZE[1]
