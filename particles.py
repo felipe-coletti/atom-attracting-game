@@ -90,7 +90,7 @@ def _gas(name, color, density):
 
 # Vidro aqui é sílica fundida: mesma fusão e ebulição da areia (quartzo).
 _SILICA = dict(melt=1986, boil=2503, latent_fusion=380.0, latent_vapor=8000.0,
-               pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.15)
+               pressure_melt=0.015, pressure_boil=0.015, radiogenic=0.0375)
 
 # Rochas compartilham fusão e ebulição (basalto) e o mesmo líquido (lava),
 # para que a lava possa solidificar em qualquer uma delas sem saltos de energia.
@@ -99,8 +99,11 @@ _SILICA = dict(melt=1986, boil=2503, latent_fusion=380.0, latent_vapor=8000.0,
 # sólido.
 _ROCK = dict(melt=1473, boil=2773, latent_fusion=1100.0, latent_vapor=8000.0,
              pressure_melt=0.03, pressure_boil=0.03)
-# A lava conduz calor 4x mais rápido que a rocha sólida: imita a convecção da
-# rocha derretida, que faz o interior se regular perto do ponto de fusão.
+# Rocha sólida é um ótimo isolante (o ferro conduz ~16x melhor no jogo; ~40x na
+# vida real), e o calor radioativo é pequeno: como na Terra, o decaimento repõe
+# menos da metade do calor que o planeta perde, e o interior esfria devagar.
+# A lava conduz muito mais que a rocha sólida: imita a convecção da rocha
+# derretida, que faz o interior se regular perto do ponto de fusão.
 _LAVA = Phase("Lava", (230, 80, 20), 2.7, 0.6, 2.6, 0.2)
 _ROCK_VAPOR = _gas("Vapor de rocha", (180, 140, 130), 0.25)
 
@@ -115,7 +118,7 @@ MATERIALS: dict[int, Material] = {
     SAND: Material(
         "Areia", **_SILICA, powder=True, freezes_into=GLASS,
         # Densidade do monte de areia (grãos + ar entre eles), não do grão de quartzo (2,65).
-        solid=Phase("Areia", (220, 190, 110), 1.6, 1.0, 1.9, 0.08),
+        solid=Phase("Areia", (220, 190, 110), 1.6, 1.0, 1.9, 0.02),
         liquid=Phase("Areia derretida", (255, 140, 40), 2.3, 0.5, 2.3, 0.1),
         gas=_gas("Vapor de sílica", (250, 220, 180), 0.2),
     ),
@@ -162,39 +165,39 @@ MATERIALS: dict[int, Material] = {
         gas=_gas("Oxigênio", (75, 105, 160), 0.064),
     ),
     BASALT: Material(
-        "Basalto", **_ROCK, radiogenic=0.25,  # urânio, tório, potássio
+        "Basalto", **_ROCK, radiogenic=0.0625,  # urânio, tório, potássio
         freezes_into=BASALT, quench_into=OBSIDIAN,
-        solid=Phase("Basalto", (120, 120, 130), 3.0, 0.6, 2.4, 0.05),
+        solid=Phase("Basalto", (120, 120, 130), 3.0, 0.6, 2.4, 0.0125),
         liquid=_LAVA,
         gas=_ROCK_VAPOR,
     ),
     # Vidro vulcânico: lava que esfriou rápido demais para cristalizar.
     OBSIDIAN: Material(
-        "Obsidiana", **_ROCK, radiogenic=0.12,
+        "Obsidiana", **_ROCK, radiogenic=0.03,
         freezes_into=BASALT, quench_into=OBSIDIAN,
-        solid=Phase("Obsidiana", (45, 35, 60), 2.4, 0.6, 2.4, 0.05),
+        solid=Phase("Obsidiana", (45, 35, 60), 2.4, 0.6, 2.4, 0.0125),
         liquid=_LAVA,
         gas=_ROCK_VAPOR,
     ),
     # Solo: pó de rocha e minerais. Derretida vira lava, que esfria em basalto
     # ou obsidiana.
     DIRT: Material(
-        "Terra", **_ROCK, powder=True, radiogenic=0.08,
+        "Terra", **_ROCK, powder=True, radiogenic=0.02,
         freezes_into=BASALT, quench_into=OBSIDIAN,
-        solid=Phase("Terra", (120, 85, 55), 1.5, 0.8, 1.6, 0.04),
+        solid=Phase("Terra", (120, 85, 55), 1.5, 0.8, 1.6, 0.01),
         liquid=_LAVA,
         gas=_ROCK_VAPOR,
     ),
     IRON: Material(
         "Ferro", melt=1811, boil=3134, latent_fusion=1930.0, latent_vapor=12000.0,
-        pressure_melt=0.012, pressure_boil=0.012, radiogenic=0.02,
+        pressure_melt=0.012, pressure_boil=0.012, radiogenic=0.005,
         solid=Phase("Ferro", (170, 175, 185), 7.8, 0.5, 3.5, 0.2),
         liquid=Phase("Ferro derretido", (255, 170, 60), 7.0, 1.0, 3.0, 0.2),
         gas=_gas("Vapor de ferro", (210, 200, 190), 0.4),
     ),
     GLASS: Material(
         "Vidro", **_SILICA,
-        solid=Phase("Vidro", (170, 230, 220), 2.5, 0.6, 1.9, 0.08),
+        solid=Phase("Vidro", (170, 230, 220), 2.5, 0.6, 1.9, 0.02),
         liquid=Phase("Vidro derretido", (255, 190, 90), 2.3, 0.5, 2.3, 0.1),
         gas=_gas("Vapor de vidro", (230, 230, 220), 0.2),
     ),

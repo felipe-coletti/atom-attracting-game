@@ -146,8 +146,9 @@ sólido ── fusão (T parada, absorve L_f) ── líquido ── ebulição 
 - **Capacidade térmica por material:** a água esquenta devagar e o ferro esquenta rápido.
 - **Difusão:** vizinhas trocam calor. O vácuo não conduz.
 - **Irradiação:** quem toca o vácuo troca calor com o espaço pela lei de Stefan–Boltzmann (∝ T⁴ − T_espaço⁴). Lava forma crosta rápido e gelo quase não perde calor.
-- **Calor radioativo:** rochas geram um pouco de calor o tempo todo, como o urânio, o tório e o potássio da crosta terrestre. Planetas grandes guardam mais esse calor; planetas pequenos esfriam por inteiro.
-- **Convecção:** a lava conduz calor 4x mais rápido que a rocha sólida, imitando a circulação da rocha derretida. Isso regula o interior perto do ponto de fusão: quando ele derrete, o calor sobe mais rápido e a lava volta a solidificar.
+- **Calor radioativo:** rochas geram um pouco de calor o tempo todo, como o urânio, o tório e o potássio da crosta terrestre. Como na Terra, ele repõe menos da metade do calor que o planeta perde: os planetas esfriam devagar, e os pequenos esfriam primeiro. No planeta de exemplo, o núcleo externo leva ~45 minutos de jogo para solidificar.
+- **Rocha é isolante:** a rocha sólida conduz muito pouco calor (no jogo, o ferro conduz ~16x melhor; na vida real, ~40x). Areia seca e terra também são isolantes.
+- **Convecção:** a lava conduz calor muito mais rápido que a rocha sólida, imitando a circulação da rocha derretida. Isso regula o interior perto do ponto de fusão: quando ele derrete, o calor sobe mais rápido e a lava volta a solidificar.
 - **Calor da queda:** a energia potencial de quem cai vira calor, e quem sobe esfria. Uma nuvem de poeira que desaba forma um planeta quente.
 - **Pressão:** quanto mais fundo (camadas de matéria até o vácuo), mais altos os pontos de fusão e ebulição. Como na Terra, a fusão da rocha sobe mais rápido com a pressão (3% por camada) que a do ferro (1,2%). Por isso um núcleo de ferro quente fica líquido por fora e sólido no centro, sob um manto sólido, como o núcleo interno e o externo da Terra. A água do fundo do oceano ferve acima de 373 K.
 
