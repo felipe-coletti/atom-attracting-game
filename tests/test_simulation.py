@@ -9,8 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import simulation  # noqa: E402
 from particles import (  # noqa: E402
-    AIR, BASALT, BRINE, CO2, COAL, DENSITY, DIAMOND, DIRT, EMPTY, GAS, GLASS, GRAPHITE, IRON,
-    LIQUID, OBSIDIAN, OIL, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, WATER,
+    BASALT, BRINE, CO2, COAL, DENSITY, DIAMOND, DIRT, EMPTY, GAS, GLASS, GRAPHITE, IRON,
+    LIQUID, NITROGEN, OBSIDIAN, OIL, OXYGEN, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, WATER,
     energy_for, temperature_from_energy,
 )
 from simulation import GravityField, World, pairwise_force  # noqa: E402
@@ -621,10 +621,10 @@ def test_oil_floats_on_water_and_rises_through_dirt():
 
 def test_gas_at_the_edge_of_the_world_escapes():
     w = World(10, 10, seed=41)
-    w.paint(0, 5, AIR)
-    w.paint(5, 5, AIR)
+    w.paint(0, 5, NITROGEN)
+    w.paint(5, 5, NITROGEN)
     w.react()
-    assert w.cells[0, 5] == EMPTY and w.cells[5, 5] == AIR
+    assert w.cells[0, 5] == EMPTY and w.cells[5, 5] == NITROGEN
 
 
 def test_air_exposed_to_space_barely_cools(monkeypatch):
@@ -632,7 +632,7 @@ def test_air_exposed_to_space_barely_cools(monkeypatch):
     rock = World(10, 10, seed=42)
     rock.paint(5, 5, BASALT, temp=300)
     air = World(10, 10, seed=42)
-    air.paint(5, 5, AIR, temp=300)
+    air.paint(5, 5, NITROGEN, temp=300)
     for _ in range(50):
         for w in (rock, air):
             w.update_pressure()
@@ -648,11 +648,11 @@ def _atmosphere_kept(radius, ticks=600, margin=30):
     w.paint(c, c, BASALT, radius=radius)
     for r in range(radius + 1, radius + 6):
         for a in np.linspace(0, 2 * np.pi, 8 * r, endpoint=False):
-            w.paint(int(c + r * np.cos(a)), int(c + r * np.sin(a)), AIR)
-    start = int((w.cells == AIR).sum())
+            w.paint(int(c + r * np.cos(a)), int(c + r * np.sin(a)), NITROGEN)
+    start = int((w.cells == NITROGEN).sum())
     for _ in range(ticks):
         w.step()
-    return (w.cells == AIR).sum() / start
+    return (w.cells == NITROGEN).sum() / start
 
 
 def test_big_planets_keep_their_atmosphere_and_small_ones_lose_it(monkeypatch):
@@ -688,17 +688,17 @@ def _no_heat_loss(monkeypatch):
 
 def test_hot_plant_touching_air_burns(monkeypatch):
     monkeypatch.setattr(simulation, "BURN_CHANCE", 1.0)
-    monkeypatch.setattr(simulation, "AIR_USE", 1.0)
+    monkeypatch.setattr(simulation, "OXYGEN_USE", 1.0)
     w = World(10, 10, seed=50)
-    w.paint(5, 5, AIR, radius=3)
+    w.paint(5, 5, OXYGEN, radius=3)
     w.erase(5, 5)
     w.paint(5, 5, PLANT, temp=600)
-    air_before = int((w.cells == AIR).sum())
+    air_before = int((w.cells == OXYGEN).sum())
     _settle(w)
     w.react()
     assert w.cells[5, 5] in (CO2, WATER) and w.state[5, 5] == GAS
     assert w.temp[5, 5] > 1000                       # gás da queima, quente como chama
-    assert (w.cells == AIR).sum() == air_before - 1  # gastou uma célula de ar
+    assert (w.cells == OXYGEN).sum() == air_before - 1  # gastou uma célula de ar
 
 
 def test_nothing_burns_without_air(monkeypatch):
@@ -716,7 +716,7 @@ def test_nothing_burns_without_air(monkeypatch):
 def test_each_fuel_needs_its_ignition_temperature(monkeypatch):
     monkeypatch.setattr(simulation, "BURN_CHANCE", 1.0)
     w = World(20, 10, seed=52)
-    w.paint(10, 5, AIR, radius=4)
+    w.paint(10, 5, OXYGEN, radius=4)
     for x, t in ((7, 650), (13, 750)):
         w.erase(x, 5)
         w.paint(x, 5, COAL, temp=t)
@@ -731,7 +731,7 @@ def test_fire_spreads_through_plants_in_air(monkeypatch):
     w = World(60, 20, seed=53, space_temp=ROOM_TEMP)
     for x in range(60):
         for y in range(20):
-            w.paint(x, y, AIR, temp=ROOM_TEMP)
+            w.paint(x, y, OXYGEN, temp=ROOM_TEMP)
     for x in range(10, 50):
         w.erase(x, 10)
         w.paint(x, 10, PLANT, temp=ROOM_TEMP)
@@ -753,16 +753,16 @@ def test_fire_in_a_closed_box_goes_out_when_the_air_runs_out(monkeypatch):
             edge = x in (0, 19) or y in (0, 19)
             w.paint(x, y, GLASS if edge else PLANT, temp=ROOM_TEMP)
     w.erase(5, 5)
-    w.paint(5, 5, AIR)                               # um pouquinho de ar lá dentro
+    w.paint(5, 5, OXYGEN)                               # um pouquinho de ar lá dentro
     w.erase(6, 5)
-    w.paint(6, 5, AIR)
+    w.paint(6, 5, OXYGEN)
     w.heat(5, 6, 900)                                # acende a planta encostada no ar
     for _ in range(100):
         w.update_pressure()
         w.exchange_heat()
         w.update_states()
         w.react()
-    assert (w.cells == AIR).sum() < 2                # o fogo gastou o ar...
+    assert (w.cells == OXYGEN).sum() < 2                # o fogo gastou o ar...
     assert (w.cells == PLANT).sum() > 250            # ... e se apagou: quase tudo continua planta
 
 
@@ -818,3 +818,78 @@ def test_seed_on_sand_grows_a_small_plant(monkeypatch):
     w.react()
     assert w.cells[15, 39] == PLANT
     assert simulation.SAND_PLANT_SIZE[0] <= w.life[15, 39] <= simulation.SAND_PLANT_SIZE[1]
+
+
+# ---- ar: nitrogênio, oxigênio e turbulência; fotossíntese -------------------------
+
+def _gas_column(monkeypatch, seed, bottom, top, ticks):
+    """Chão de ferro embaixo, `bottom` na metade de baixo do gás e `top` na de cima.
+
+    O escape pela borda do mundo fica desligado: o teste é só sobre a mistura.
+    """
+    monkeypatch.setattr(World, "_escape_gas", lambda self: None)
+    w = World(30, 80, seed=seed, space_temp=ROOM_TEMP)
+    for x in range(30):
+        for y in range(60, 80):
+            w.paint(x, y, IRON)
+        for y in range(20, 60):
+            w.paint(x, y, bottom if y >= 40 else top, density=0.6, temp=ROOM_TEMP)
+    for _ in range(ticks):
+        w.step()
+    return w
+
+
+def _mean_height(w, material):
+    return np.nonzero(w.cells == material)[1].mean()
+
+
+def test_nitrogen_and_oxygen_mix(monkeypatch):
+    monkeypatch.setattr(simulation, "GAS_STEP_FRACTION", 1.0)
+    # Começam separados (20 células entre as médias): a turbulência mistura.
+    w = _gas_column(monkeypatch, 70, NITROGEN, OXYGEN, 600)
+    assert abs(_mean_height(w, OXYGEN) - _mean_height(w, NITROGEN)) < 6
+
+
+def test_only_large_density_differences_separate_gases(monkeypatch):
+    # Sem agitação, um gás só desce trocando de lugar com outro bem mais leve:
+    # o gás carbônico afunda no nitrogênio; o oxigênio (14% mais denso) não.
+    monkeypatch.setattr(simulation, "GAS_AGITATION", 0.0)
+    monkeypatch.setattr(simulation, "GAS_STEP_FRACTION", 1.0)
+    monkeypatch.setattr(World, "_escape_gas", lambda self: None)
+    results = {}
+    for heavy in (OXYGEN, CO2):
+        w = World(20, 60, seed=74, space_temp=ROOM_TEMP)
+        _ground(w, IRON, 40)
+        for x in range(20):
+            for y in range(30, 40):
+                w.paint(x, y, NITROGEN, temp=ROOM_TEMP)
+            for y in range(25, 30):
+                w.paint(x, y, heavy, temp=ROOM_TEMP)
+        for _ in range(60):
+            w.step()
+        center = w.cells[5:15]                # longe das bordas, onde a gravidade é torta
+        results[heavy] = np.nonzero(center == heavy)[1].mean()
+    assert results[CO2] > 31          # afundou no nitrogênio (y maior = mais embaixo)
+    assert results[OXYGEN] < 30       # ficou por cima
+
+
+def test_fire_needs_oxygen_not_nitrogen(monkeypatch):
+    monkeypatch.setattr(simulation, "BURN_CHANCE", 1.0)
+    w = World(10, 10, seed=72)
+    w.paint(5, 5, NITROGEN, radius=4)
+    w.erase(5, 5)
+    w.paint(5, 5, PLANT, temp=700)
+    _settle(w)
+    w.react()
+    assert w.cells[5, 5] == PLANT
+
+
+def test_plants_turn_carbon_dioxide_into_oxygen_and_grow(monkeypatch):
+    monkeypatch.setattr(simulation, "PHOTOSYNTHESIS_CHANCE", 1.0)
+    w = World(10, 10, seed=73)
+    w.paint(5, 5, PLANT)
+    w.paint(6, 5, CO2)
+    _settle(w)
+    w.react()
+    assert w.cells[6, 5] == OXYGEN and w.state[6, 5] == GAS
+    assert w.life[5, 5] >= 1                            # o carbono virou planta

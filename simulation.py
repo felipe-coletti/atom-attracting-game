@@ -42,10 +42,10 @@ from array import array
 import numpy as np
 
 from particles import (
-    AIR, BOIL, BRINE, BURN_PRODUCTS, COAL, DENSITY, DIAMOND, DIFFUSIVITY, DIRT, EMISSIVITY,
+    BOIL, BRINE, BURN_PRODUCTS, CO2, COAL, DENSITY, DIAMOND, DIFFUSIVITY, DIRT, EMISSIVITY,
     EMPTY, FREEZES_INTO, GAS, GRAPHITE, HEAT_CAPACITY, IGNITION, LIQUID, MATERIALS, MELT, OIL,
-    PLANT, PRESSURE_BOIL, PRESSURE_MELT, QUENCH_INTO, RADIOGENIC, RIGID, ROOM_TEMP, SALT, SAND,
-    SEED, SOLID, SPEED, WATER, energies_for, energy_for, natural_states, state_for,
+    OXYGEN, PLANT, PRESSURE_BOIL, PRESSURE_MELT, QUENCH_INTO, RADIOGENIC, RIGID, ROOM_TEMP, SALT,
+    SAND, SEED, SOLID, SPEED, WATER, energies_for, energy_for, natural_states, state_for,
     state_from_energy, temperature_from_energy,
 )
 
@@ -76,6 +76,12 @@ GRAVITY_EVERY = 3          # a cada quantos ticks o campo gravitacional é recal
 # mundo; num planeta grande, a atmosfera fica presa. Como a fuga de Jeans.
 GAS_AGITATION = 40.0
 GAS_STEP_FRACTION = 0.35   # fração das partículas de gás que se movem a cada tick
+# Turbulência: na agitação, um gás troca de lugar com outro gás com esta chance,
+# e gases só se separam por densidade se a diferença passar de GAS_STRATIFY.
+# Assim nitrogênio e oxigênio (14% de diferença) ficam misturados, como no ar
+# real, enquanto o gás carbônico (~50% mais denso) tende a se acumular embaixo.
+GAS_MIX = 0.5
+GAS_STRATIFY = 0.2
 RIGID_SLIDE = 0.15         # chance de um sólido rígido escorregar pela diagonal (tombar)
 MAX_TEMP = 6000.0
 
@@ -103,8 +109,12 @@ DIAMOND_BREAKDOWN_TEMP = 1900.0  # ... e diamante raso e quente demais volta a s
 BURN_CHANCE = 0.6          # chance por tick de um combustível quente, encostado em ar, queimar
 FLAME_TEMP = 1700.0        # temperatura dos gases da queima (uma chama)
 BURN_HEAT = 600.0          # J que cada queima passa a cada vizinho (8): é assim que o fogo se espalha
-AIR_REACH = 3              # ar a até essa distância (células) alimenta o fogo
-AIR_USE = 0.3              # chance de cada queima gastar a partícula de ar (cada uma alimenta ~3)
+OXYGEN_REACH = 3           # oxigênio a até essa distância (células) alimenta o fogo
+OXYGEN_USE = 0.3           # chance de cada queima gastar a partícula de oxigênio (cada uma alimenta ~3)
+
+# ---- fotossíntese (World._photosynthesis) ---------------------------------------
+PHOTOSYNTHESIS_CHANCE = 0.05  # por tick, gás carbônico encostado numa planta vira oxigênio
+MAX_PLANT_GROWTH = 14      # o carbono vira planta: a planta ganha crescimento até esse limite
 _IGNITION = np.full(256, np.inf)
 for _m, _t in IGNITION.items():
     _IGNITION[_m] = _t
@@ -578,6 +588,7 @@ class World:
         self._dissolve_salt(box)
         self._separate_brine(box)
         self._burn(box)
+        self._photosynthesis(box)
         self._grow_plants(box)
         self._fossilize(box)
 
@@ -670,7 +681,7 @@ class World:
             air = self._air_near(x, y)
             if not air:
                 continue
-            if self.rng.random() < AIR_USE:                       # o oxigênio é gasto
+            if self.rng.random() < OXYGEN_USE:                    # o oxigênio é gasto
                 ax, ay = air[self.rng.randrange(len(air))]
                 self._clear(np.array([ax]), np.array([ay]))
             for n in neighbours:
@@ -680,21 +691,48 @@ class World:
             product = self.rng.choice(BURN_PRODUCTS[fuel])
             self._convert(np.array([x]), np.array([y]), product, GAS)
 
+    def _photosynthesis(self, box):
+        """Gás carbônico encostado numa planta viva vira oxigênio.
+
+        O carbono não sai separado: como na fotossíntese real, ele vira o corpo
+        da planta, que ganha crescimento. Fecha o ciclo do fogo: a queima gasta
+        planta e oxigênio e produz gás carbônico; as plantas devolvem o oxigênio.
+        """
+        xs, ys = np.nonzero(self.cells[box] == CO2)
+        if len(xs) == 0:
+            return
+        xs, ys = xs + box[0].start, ys + box[1].start
+        gas = self.state[xs, ys] == GAS
+        xs, ys = xs[gas], ys[gas]
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            px = np.clip(xs + dx, 0, self.width - 1)
+            py = np.clip(ys + dy, 0, self.height - 1)
+            temp = self.temp[px, py]
+            alive = ((self.cells[px, py] == PLANT) & (self.cells[xs, ys] == CO2)
+                     & (temp >= GROW_TEMP[0]) & (temp <= GROW_TEMP[1])
+                     & (self.np_rng.random(len(xs)) < PHOTOSYNTHESIS_CHANCE))
+            if not alive.any():
+                continue
+            self._convert(xs[alive], ys[alive], OXYGEN, GAS)
+            growth = self.life[px[alive], py[alive]].astype(np.int32) + 1
+            self.life[px[alive], py[alive]] = np.minimum(growth, MAX_PLANT_GROWTH)
+
     def _air_near(self, x, y):
-        """Células de ar (gás) a até AIR_REACH células de (x, y).
+        """Células de oxigênio (gás) a até OXYGEN_REACH células de (x, y).
 
         A atmosfera é feita de partículas espalhadas, com vácuo entre elas: cada
-        partícula de ar representa a região de gás em volta dela.
+        partícula representa a região de gás em volta dela.
         """
-        r = AIR_REACH
+        r = OXYGEN_REACH
         x0, x1 = max(x - r, 0), min(x + r + 1, self.width)
         y0, y1 = max(y - r, 0), min(y + r + 1, self.height)
-        ax, ay = np.nonzero((self.cells[x0:x1, y0:y1] == AIR) & (self.state[x0:x1, y0:y1] == GAS))
+        ax, ay = np.nonzero((self.cells[x0:x1, y0:y1] == OXYGEN)
+                            & (self.state[x0:x1, y0:y1] == GAS))
         return list(zip((ax + x0).tolist(), (ay + y0).tolist()))
 
     def _touches_air(self, xs, ys):
-        """Quais das células dadas têm ar (gás) a até AIR_REACH células."""
-        air = _dilate((self.cells == AIR) & (self.state == GAS), AIR_REACH)
+        """Quais das células dadas têm oxigênio (gás) a até OXYGEN_REACH células."""
+        air = _dilate((self.cells == OXYGEN) & (self.state == GAS), OXYGEN_REACH)
         return air[xs, ys]
 
     def _gravity_dir(self, x, y):
@@ -931,6 +969,7 @@ class World:
                     return True
             return False
         fall_heat, agitation, rigid_slide = FALL_HEAT, GAS_AGITATION, RIGID_SLIDE
+        gas_mix, gas_stratify = GAS_MIX, 1.0 - GAS_STRATIFY
         skip = SKIP_STUCK
         any_move = False
 
@@ -965,7 +1004,8 @@ class World:
             if st == GAS:
                 heat = agitation * temp_l[src[i]]
             for _ in range(steps):
-                if st == GAS and rand() * (heat + gmag_l[i]) < heat:
+                agitated = st == GAS and rand() * (heat + gmag_l[i]) < heat
+                if agitated:
                     # Agitação térmica: um passo numa direção aleatória.
                     cands = rigid_c[int(rand() * 8)]
                 else:
@@ -1022,7 +1062,16 @@ class World:
                         ts = sb[j]
                         tkey = t * 3 + ts
                         od = dens_tab[tkey]
-                        if od < my_d and (st == LIQUID or not rigid_tab[tkey]) and not (
+                        mixing = False
+                        if st == GAS and ts == GAS:
+                            # Turbulência: na agitação, gases se misturam; e só
+                            # separam por densidade se a diferença for grande.
+                            if agitated and t != m and rand() < gas_mix:
+                                mixing = True
+                            elif od >= my_d * gas_stratify:
+                                k += 1
+                                continue
+                        if (mixing or od < my_d) and (st == LIQUID or not rigid_tab[tkey]) and not (
                                 my_rigid and (supported(i, d) or (
                                     c != d and rigid_tab[cb[i + offs[d]] * 3
                                                          + sb[i + offs[d]]]))):

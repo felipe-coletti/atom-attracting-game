@@ -6,7 +6,7 @@ Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula at
 | --------- | ----------------- |
 | ![Planeta de exemplo em camadas: núcleo interno sólido, núcleo externo líquido, manto, crosta com continentes e florestas, oceano e atmosfera](screenshots/planet.png) | ![O mesmo planeta na visão de temperatura: núcleo a milhares de kelvin, superfície e atmosfera frias](screenshots/planet-temperature.png) |
 
-O planeta de exemplo (tecla `P` no jogo), parecido com os diagramas das camadas da Terra: núcleo interno de ferro sólido, núcleo externo de ferro líquido, manto de basalto, crosta com continentes, florestas, deserto e lago, oceano de água salgada, uma ilha vulcânica e a atmosfera, com um pouco de gás carbônico. Lá dentro há carvão, grafite, um bolsão de petróleo e diamantes no fundo do manto. O espaço está a 260 K, fazendo o papel de um Sol.
+O planeta de exemplo (tecla `P` no jogo), parecido com os diagramas das camadas da Terra: núcleo interno de ferro sólido, núcleo externo de ferro líquido, manto de basalto, crosta com continentes, florestas, deserto e lago, oceano de água salgada, uma ilha vulcânica e a atmosfera de nitrogênio e oxigênio, com um pouco de gás carbônico. Lá dentro há carvão, grafite, um bolsão de petróleo e diamantes no fundo do manto. O espaço está a 260 K, fazendo o papel de um Sol.
 
 ## Como rodar
 
@@ -21,7 +21,7 @@ python main.py
 |---|---|
 | Clique na paleta | Escolhe o elemento (a paleta fica na barra inferior) |
 | `1` – `9`, `0` | Os 10 primeiros elementos: Areia, Terra, Água, Água salgada, Sal, Basalto, Obsidiana, Vidro, Ferro, Ar |
-| `Tab` / `Shift+Tab` | Próximo / anterior elemento (inclui Gás carbônico, Semente, Planta, Petróleo, Carvão, Grafite e Diamante) |
+| `Tab` / `Shift+Tab` | Próximo / anterior elemento (inclui Nitrogênio, Oxigênio, Gás carbônico, Semente, Planta, Petróleo, Carvão, Grafite e Diamante) |
 | `Q` / `E` | Ferramentas de esfriar / esquentar partículas (`Shift` = 5x mais rápido) |
 | `↑` / `↓` | Temperatura do pincel: em quantos K os elementos são pintados (50 K por toque, `Shift` = 500 K) |
 | `R` | Volta a temperatura do pincel para 293 K (20 °C) |
@@ -33,6 +33,8 @@ python main.py
 | `Espaço` | Pausa |
 | `C` | Limpa a tela |
 | `P` | Carrega o planeta de exemplo |
+
+O **Ar** da paleta não é um material: é um pincel que pinta a mistura real de nitrogênio (78%) e oxigênio (21%).
 
 A temperatura do pincel define o estado em que o elemento nasce: água a 250 K vira gelo, basalto a 1600 K vira lava, e assim por diante. A cor de cada elemento na paleta é a do estado em que ele vai nascer. A barra inferior também mostra, para a célula sob o cursor, o material, o estado, a temperatura (K e °C), o ponto de fusão já ajustado pela pressão e a profundidade, além da temperatura do espaço.
 
@@ -53,7 +55,8 @@ Todas as temperaturas estão em **kelvin** e seguem os valores reais.
 | Vidro (sílica) | 1986 K | 2503 K | |
 | Sal | 1074 K | 1738 K | Pó. **Dissolve em água doce**: os dois viram água salgada. |
 | Água salgada | 252 K | 375 K | Congela abaixo da água doce. **Ao ferver, se separa em vapor e sal.** |
-| Ar | 60 K | 80 K | Nitrogênio e oxigênio: liquefaz e congela só muito frio. |
+| Nitrogênio | 63 K | 77 K | ~78% do ar. Inerte: não queima nem alimenta o fogo. |
+| Oxigênio | 54 K | 90 K | ~21% do ar. É o que o fogo consome. Líquido, é azul-claro, como o real. |
 | Semente | — | — | Pó. Germina na terra ou na areia (ver abaixo); na água afunda e fica dormente. |
 | Planta | — | — | Presa ao chão, não se move; solta, cai. Mais densa que a água: alagada, fica no lugar. |
 | Petróleo | 230 K | 620 K | Líquido leve: boia na água e sobe por areia e terra. |
@@ -83,7 +86,7 @@ As transformações levam alguns segundos: cada uma tem uma chance pequena por t
 
 ### Fogo
 
-O fogo não é um elemento: é a **combustão** de materiais inflamáveis quando passam da temperatura de ignição e há ar por perto (a até 3 células: a atmosfera é feita de partículas espalhadas, cada uma representando o gás em volta dela).
+O fogo não é um elemento: é a **combustão** de materiais inflamáveis quando passam da temperatura de ignição e há **oxigênio** por perto (a até 3 células: a atmosfera é feita de partículas espalhadas, cada uma representando o gás em volta dela). Nitrogênio e gás carbônico não alimentam o fogo.
 
 | Combustível | Ignição | Vira |
 |---|---|---|
@@ -92,13 +95,17 @@ O fogo não é um elemento: é a **combustão** de materiais inflamáveis quando
 | Carvão | 700 K | gás carbônico |
 | Grafite, Diamante | 1.000 K | gás carbônico |
 
-O combustível vira gás na temperatura de uma chama (~1.700 K), que brilha em laranja e amarelo, e **aquece os vizinhos**, que podem pegar fogo também. É assim que o incêndio corre por uma floresta contínua (o capim e as copas encostadas ligam as árvores), mas não pula vãos. Cada queima pode gastar uma partícula de ar (o oxigênio): num espaço fechado, o fogo se apaga quando o ar acaba. Para acender, use a ferramenta de esquentar (`E`) ou encoste lava.
+O combustível vira gás na temperatura de uma chama (~1.700 K), que brilha em laranja e amarelo, e **aquece os vizinhos**, que podem pegar fogo também. É assim que o incêndio corre por uma floresta contínua (o capim e as copas encostadas ligam as árvores), mas não pula vãos. Cada queima pode gastar uma partícula de oxigênio: num espaço fechado, o fogo se apaga quando o oxigênio acaba.
+
+**Fotossíntese:** gás carbônico encostado numa planta viva vira oxigênio. O carbono não sai separado: como na fotossíntese real, vira o corpo da planta, que ganha crescimento. Isso fecha o ciclo: o fogo gasta planta e oxigênio e produz gás carbônico, e as plantas devolvem o oxigênio e crescem de novo. Para acender, use a ferramenta de esquentar (`E`) ou encoste lava.
 
 ### Atmosfera
 
 O gás se agita com a temperatura e é puxado pela gravidade. Num planeta pequeno, a agitação vence, o gás se espalha e escapa pela borda do mundo; num planeta grande, a gravidade vence e a atmosfera fica. É a mesma ideia da fuga de Jeans, que explica por que a Lua não tem atmosfera e a Terra tem. O vapor d'água segue a mesma regra, então planetas pequenos também perdem a água que evapora.
 
 Gases quase não irradiam calor, e a superfície irradia através deles: a atmosfera não congela exposta ao espaço.
+
+O ar é uma mistura de **nitrogênio** (~78%) e **oxigênio** (~21%). O oxigênio é ~14% mais denso, mas, como na atmosfera real, a turbulência mantém os dois misturados: na agitação, um gás pode trocar de lugar com outro (`GAS_MIX`), e gases só se separam por densidade se a diferença passar de 20% (`GAS_STRATIFY`). O gás carbônico, ~50% mais denso, tende a descer quando o ar está parado, mas a agitação também o mistura.
 
 ### Ilhas
 

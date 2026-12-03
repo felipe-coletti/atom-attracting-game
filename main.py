@@ -3,8 +3,8 @@ import numpy as np
 import pygame
 
 from particles import (
-    AIR, BASALT, BRINE, CO2, COAL, COLOR, DIAMOND, DIRT, EMPTY, GAS, GLASS, GRAPHITE, IRON,
-    MATERIALS, OBSIDIAN, OIL, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, STATE_NAMES, WATER,
+    BASALT, BRINE, CO2, COAL, COLOR, DIAMOND, DIRT, EMPTY, GAS, GLASS, GRAPHITE, IRON,
+    MATERIALS, NITROGEN, OBSIDIAN, OIL, OXYGEN, PLANT, ROOM_TEMP, SALT, SAND, SEED, SOLID, STATE_NAMES, WATER,
     state_for,
 )
 import planets
@@ -12,7 +12,7 @@ from simulation import World
 
 GRID_W, GRID_H = 360, 270
 CELL = 3
-PALETTE_COLS = 9        # elementos por fileira na paleta da barra
+PALETTE_COLS = 10       # elementos por fileira na paleta da barra
 PALETTE_ROW_H = 18
 TEXT_ROW_H = 14
 HUD_H = 2 * PALETTE_ROW_H + 3 * TEXT_ROW_H + 10
@@ -28,12 +28,21 @@ SPACE_COLOR = (4, 4, 8)  # o vazio onde o jogador cria os corpos celestes
 # temperatura. (tecla, rótulo, material ou ação)
 _NUMBER_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5,
                 pygame.K_6, pygame.K_7, pygame.K_8, pygame.K_9, pygame.K_0]
-_ELEMENT_ORDER = [SAND, DIRT, WATER, BRINE, SALT, BASALT, OBSIDIAN, GLASS, IRON, AIR,
-                  CO2, SEED, PLANT, OIL, COAL, GRAPHITE, DIAMOND]
+# "Ar" não é um material: é um pincel que pinta a mistura real de nitrogênio
+# (78%) e oxigênio (21%).
+AIR_MIX = -1
+_ELEMENT_ORDER = [SAND, DIRT, WATER, BRINE, SALT, BASALT, OBSIDIAN, GLASS, IRON, AIR_MIX,
+                  NITROGEN, OXYGEN, CO2, SEED, PLANT, OIL, COAL, GRAPHITE, DIAMOND]
+
+
+def element_name(material: int) -> str:
+    return "Ar" if material == AIR_MIX else MATERIALS[material].name
+
+
 ELEMENTS = []
 for _i, _m in enumerate(_ELEMENT_ORDER):
     _key = _NUMBER_KEYS[_i] if _i < len(_NUMBER_KEYS) else None
-    _label = f"{(_i + 1) % 10} {MATERIALS[_m].name}" if _key else MATERIALS[_m].name
+    _label = f"{(_i + 1) % 10} {element_name(_m)}" if _key else element_name(_m)
     ELEMENTS.append((_key, _label, _m))
 TEMPERATURE_TOOLS = [
     (pygame.K_q, "Q Esfriar", "cool"),
@@ -104,6 +113,20 @@ def palette_rects() -> list[pygame.Rect]:
                         width, PALETTE_ROW_H) for i in range(len(ELEMENTS))]
 
 
+def _painted(material: int) -> int:
+    """Material que representa o elemento na paleta (o ar aparece como nitrogênio)."""
+    return NITROGEN if material == AIR_MIX else material
+
+
+def paint(world: World, gx: int, gy: int, material: int, radius: int, temp: float):
+    """Pinta o elemento; o "Ar" pinta a mistura de nitrogênio e oxigênio."""
+    if material == AIR_MIX:
+        world.paint(gx, gy, NITROGEN, radius, density=0.5 * 0.79, temp=temp)
+        world.paint(gx, gy, OXYGEN, radius, density=0.5 * 0.21 / (1 - 0.5 * 0.79), temp=temp)
+    else:
+        world.paint(gx, gy, material, radius, density=0.5, temp=temp)
+
+
 def tools_line(tool: int, paint_temp: float) -> str:
     """Linha das ferramentas de temperatura e do pincel."""
     temps = "  ".join(f">{t[1]}<" if len(ELEMENTS) + i == tool else t[1]
@@ -112,8 +135,8 @@ def tools_line(tool: int, paint_temp: float) -> str:
     if isinstance(action, str):
         brush = f"Shift: 5x ({HEAT_RATE} K/frame)"
     else:
-        state = STATE_NAMES[state_for(action, paint_temp)]
-        brush = f"pincel: {MATERIALS[action].name} a {paint_temp:.0f} K ({state})"
+        state = STATE_NAMES[state_for(_painted(action), paint_temp)]
+        brush = f"pincel: {element_name(action)} a {paint_temp:.0f} K ({state})"
     return f"{temps}   |   {brush}"
 
 
@@ -144,13 +167,14 @@ def _render_palette(screen, tool: int, paint_temp: float, top: int):
     font = _PALETTE_FONT
     for i, (rect, (_, label, material)) in enumerate(zip(palette_rects(), ELEMENTS)):
         rect = rect.move(0, -top)
-        color = COLOR[material, state_for(material, paint_temp)]
-        swatch = pygame.Rect(rect.x + 4, rect.y + 3, 11, 11)
+        shown = _painted(material)
+        color = COLOR[shown, state_for(shown, paint_temp)]
+        swatch = pygame.Rect(rect.x + 3, rect.y + 3, 10, 10)
         pygame.draw.rect(screen, [int(c) for c in color], swatch)
         if i == tool:
             pygame.draw.rect(screen, (230, 230, 230), rect.inflate(-2, 0), 1)
         text_color = (240, 240, 240) if i == tool else (175, 175, 185)
-        screen.blit(font.render(label, True, text_color), (rect.x + 19, rect.y + 3))
+        screen.blit(font.render(label, True, text_color), (rect.x + 16, rect.y + 2))
 
 
 def draw(screen, font, grid_surface, world: World, tool: int, radius: int,
@@ -248,7 +272,7 @@ def main():
                 elif action == "cool":
                     world.heat(gx, gy, -rate, radius)
                 else:
-                    world.paint(gx, gy, action, radius, density=0.5, temp=paint_temp)
+                    paint(world, gx, gy, action, radius, paint_temp)
             elif buttons[2]:
                 world.erase(gx, gy, radius)
 

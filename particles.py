@@ -28,7 +28,7 @@ DIRT = 6
 OBSIDIAN = 7
 SALT = 8
 BRINE = 9
-AIR = 10
+NITROGEN = 10
 SEED = 11
 PLANT = 12
 OIL = 13
@@ -36,6 +36,7 @@ COAL = 14
 GRAPHITE = 15
 DIAMOND = 16
 CO2 = 17
+OXYGEN = 18
 
 SOLID = 0
 LIQUID = 1
@@ -143,13 +144,22 @@ MATERIALS: dict[int, Material] = {
         liquid=Phase("Sal derretido", (255, 215, 170), 1.55, 0.8, 1.4, 0.08),
         gas=_gas("Vapor de sal", (235, 230, 220), 0.1),
     ),
-    # Nitrogênio e oxigênio: liquefazem a ~80 K e congelam a ~60 K.
-    AIR: Material(
-        "Ar", melt=60, boil=80, latent_fusion=25.0, latent_vapor=180.0,
+    # O ar é uma mistura: ~78% nitrogênio e ~21% oxigênio. O oxigênio é ~14%
+    # mais denso que o nitrogênio, mas a turbulência mantém os dois misturados
+    # (ver GAS_STRATIFY e GAS_MIX em simulation.py). Só o oxigênio alimenta o fogo.
+    NITROGEN: Material(
+        "Nitrogênio", melt=63, boil=77, latent_fusion=21.0, latent_vapor=160.0,
         powder=True,
-        solid=Phase("Ar congelado", (215, 220, 235), 1.0, 0.6, 1.0, 0.05),
-        liquid=Phase("Ar líquido", (170, 195, 240), 0.87, 1.5, 1.7, 0.05),
-        gas=_gas("Ar", (55, 75, 125), 0.06),
+        solid=Phase("Nitrogênio sólido", (220, 225, 235), 1.03, 0.6, 1.0, 0.05),
+        liquid=Phase("Nitrogênio líquido", (180, 200, 235), 0.81, 1.5, 1.7, 0.05),
+        gas=_gas("Nitrogênio", (55, 72, 120), 0.056),
+    ),
+    OXYGEN: Material(
+        "Oxigênio", melt=54, boil=90, latent_fusion=19.0, latent_vapor=240.0,
+        powder=True,
+        solid=Phase("Oxigênio sólido", (190, 215, 245), 1.43, 0.6, 1.0, 0.05),
+        liquid=Phase("Oxigênio líquido", (140, 190, 245), 1.14, 1.5, 1.7, 0.05),  # azul-claro, como o real
+        gas=_gas("Oxigênio", (75, 105, 160), 0.064),
     ),
     BASALT: Material(
         "Basalto", **_ROCK, radiogenic=0.25,  # urânio, tório, potássio
@@ -244,7 +254,7 @@ MATERIALS: dict[int, Material] = {
 
 # ---- combustão ------------------------------------------------------------------
 # Combustíveis: temperatura de ignição (K) e o que a queima produz. Só queimam
-# encostados em ar (ver World._burn).
+# com oxigênio por perto (ver World._burn).
 IGNITION = {
     PLANT: 520.0, SEED: 520.0,      # madeira: ~250 °C
     OIL: 480.0,                     # petróleo e seu vapor

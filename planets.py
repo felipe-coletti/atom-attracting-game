@@ -8,10 +8,13 @@ import math
 import numpy as np
 
 from particles import (
-    AIR, BASALT, BRINE, CO2, COAL, DIAMOND, DIRT, EMPTY, GLASS, GRAPHITE, IRON, OBSIDIAN, OIL,
-    PLANT, SALT, SAND, SEED, SOLID, WATER, energies_for, natural_states,
+    BASALT, BRINE, CO2, COAL, DIAMOND, DIRT, EMPTY, GLASS, GRAPHITE, IRON, OBSIDIAN, OIL,
+    NITROGEN, OXYGEN, PLANT, SALT, SAND, SEED, SOLID, WATER, energies_for, natural_states,
 )
 from simulation import World
+
+# Células onde árvores e sementes podem ser colocadas: vácuo ou atmosfera.
+GAS_CELLS = (EMPTY, NITROGEN, OXYGEN, CO2)
 
 
 # ---- ferramentas ---------------------------------------------------------------
@@ -227,12 +230,16 @@ def earth(world: World, seed: int = 1):
         mask = layer == material
         fill(world, xs[mask], ys[mask], int(material), temp[mask])
 
-    # Atmosfera: mais densa embaixo, rarefeita em cima, com um pouco de vapor.
+    # Atmosfera: mais densa embaixo, rarefeita em cima. Como o ar real, ~78%
+    # nitrogênio e ~21% oxigênio, com um pouco de gás carbônico e vapor.
     top = np.maximum(surface, sea)
     above = (world.cells == EMPTY) & (r > top) & (r < atmosphere)
     height = r - top
     air = above & (rng.random(r.shape) < 0.5 * np.exp(-height / 8.0))
-    fill(world, xs[air], ys[air], AIR, 270.0 - 1.5 * height[air])
+    air_temp = 270.0 - 1.5 * height
+    oxygen = air & (rng.random(r.shape) < 0.21 / 0.99)
+    fill(world, xs[air & ~oxygen], ys[air & ~oxygen], NITROGEN, air_temp[air & ~oxygen])
+    fill(world, xs[oxygen], ys[oxygen], OXYGEN, air_temp[oxygen])
     # Um pouco de gás carbônico misturado ao ar perto da superfície.
     co2 = air & (height < 8) & (rng.random(r.shape) < 0.04)
     fill(world, xs[co2], ys[co2], CO2, 280.0)
@@ -256,7 +263,7 @@ def _plant_forests(world: World, rng, soil, cx, cy):
         ux, uy = x + 0.5 - cx, y + 0.5 - cy
         norm = math.hypot(ux, uy)
         px, py = int(round(x + ux / norm)), int(round(y + uy / norm))
-        if world.cells[px, py] in (EMPTY, AIR) and rng.random() < 0.8:
+        if world.cells[px, py] in GAS_CELLS and rng.random() < 0.8:
             grass.append((px, py))
     order = rng.permutation(len(xs))
     for k in order[: len(xs) // 3]:
@@ -270,7 +277,7 @@ def _plant_forests(world: World, rng, soil, cx, cy):
             px, py = int(round(x + ux * step)), int(round(y + uy * step))
             if not (0 <= px < world.width and 0 <= py < world.height):
                 break
-            if world.cells[px, py] not in (EMPTY, AIR):
+            if world.cells[px, py] not in GAS_CELLS:
                 break
             trunk.append((px, py))
         if not trunk:
@@ -281,22 +288,25 @@ def _plant_forests(world: World, rng, soil, cx, cy):
                  if ox * ox + oy * oy <= 5 and rng.random() < 0.6]
         cells = [(px, py) for px, py in trunk + crown
                  if 0 <= px < world.width and 0 <= py < world.height
-                 and world.cells[px, py] in (EMPTY, AIR)]
+                 and world.cells[px, py] in GAS_CELLS]
         if cells:
             px, py = zip(*cells)
             fill(world, px, py, PLANT, 290.0)
-    grass = [(px, py) for px, py in grass if world.cells[px, py] in (EMPTY, AIR)]
+    grass = [(px, py) for px, py in grass if world.cells[px, py] in GAS_CELLS]
     if grass:
         px, py = zip(*grass)
         fill(world, px, py, PLANT, 290.0)
+    # Sementes logo acima do capim (o solo já está quase todo coberto).
     seeds = soil & (rng.random(soil.shape) < 0.05)
     sx, sy = np.nonzero(seeds)
     for x, y in zip(sx.tolist(), sy.tolist()):
         ux, uy = x + 0.5 - cx, y + 0.5 - cy
         norm = math.hypot(ux, uy)
-        px, py = int(round(x + ux / norm)), int(round(y + uy / norm))
-        if world.cells[px, py] in (EMPTY, AIR):
-            fill(world, [px], [py], SEED, 290.0)
+        for step in (1, 2):
+            px, py = int(round(x + ux * step / norm)), int(round(y + uy * step / norm))
+            if world.cells[px, py] in GAS_CELLS:
+                fill(world, [px], [py], SEED, 290.0)
+                break
     settle(world)
 
 
