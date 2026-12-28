@@ -16,6 +16,8 @@ PALETTE_COLS = 10       # elementos por fileira na paleta da barra
 PALETTE_ROW_H = 18
 TEXT_ROW_H = 14
 HUD_H = 2 * PALETTE_ROW_H + 3 * TEXT_ROW_H + 10
+CANVAS_SIZE = (GRID_W * CELL, GRID_H * CELL + HUD_H)  # o jogo é desenhado neste tamanho
+SCREEN_FRACTION = 0.9   # a janela inicial ocupa no máximo esta fração da tela
 FPS = 60
 HEAT_RATE = 40          # kelvin por frame com a ferramenta de esquentar/esfriar
 SPACE_STEP = 10         # kelvin por toque em [ ou ]
@@ -204,9 +206,43 @@ def draw(screen, font, grid_surface, world: World, tool: int, radius: int,
     screen.blit(font.render(HELP, True, (130, 130, 145)), (6, y0 + 2 * TEXT_ROW_H))
 
 
+def fit_rect(window_size: tuple[int, int]) -> pygame.Rect:
+    """Maior retângulo centralizado na janela com as proporções da tela do jogo."""
+    (w, h), (cw, ch) = window_size, CANVAS_SIZE
+    scale = min(w / cw, h / ch)
+    size = max(1, round(cw * scale)), max(1, round(ch * scale))
+    return pygame.Rect((w - size[0]) // 2, (h - size[1]) // 2, *size)
+
+
+def to_canvas(pos: tuple[int, int], view: pygame.Rect) -> tuple[int, int]:
+    """Converte uma posição na janela (mouse) para uma posição na tela do jogo."""
+    return ((pos[0] - view.x) * CANVAS_SIZE[0] // view.w,
+            (pos[1] - view.y) * CANVAS_SIZE[1] // view.h)
+
+
+def initial_window_size() -> tuple[int, int]:
+    """O tamanho da tela do jogo, reduzido se não couber no monitor."""
+    sw, sh = pygame.display.get_desktop_sizes()[0]
+    limit = int(sw * SCREEN_FRACTION), int(sh * SCREEN_FRACTION)
+    if CANVAS_SIZE[0] <= limit[0] and CANVAS_SIZE[1] <= limit[1]:
+        return CANVAS_SIZE
+    return fit_rect(limit).size
+
+
+def present(window, canvas, view: pygame.Rect):
+    """Copia a tela do jogo para a janela, na escala certa, com barras em volta se preciso."""
+    window.fill((0, 0, 0))
+    if view.size == canvas.get_size():
+        window.blit(canvas, view)
+    else:
+        window.blit(pygame.transform.smoothscale(canvas, view.size), view)
+
+
 def main():
     pygame.init()
-    screen = pygame.display.set_mode((GRID_W * CELL, GRID_H * CELL + HUD_H))
+    # Tamanho fixo (sem RESIZABLE): gerenciadores em mosaico deixam essas janelas flutuarem.
+    pygame.display.set_mode(initial_window_size())
+    canvas = pygame.Surface(CANVAS_SIZE).convert()
     pygame.display.set_caption("Atom Attracting Game")
     font = pygame.font.Font(None, 20)
     clock = pygame.time.Clock()
@@ -221,6 +257,7 @@ def main():
 
     running = True
     while running:
+        view = fit_rect(pygame.display.get_window_size())
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
@@ -253,14 +290,15 @@ def main():
                     if key is not None and event.key == key:
                         tool = i
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                pos = to_canvas(event.pos, view)
                 for i, rect in enumerate(palette_rects()):
-                    if rect.collidepoint(event.pos):
+                    if rect.collidepoint(pos):
                         tool = i
             elif event.type == pygame.MOUSEWHEEL:
                 radius = max(0, min(radius + event.y, 20))
 
         buttons = pygame.mouse.get_pressed()
-        mx, my = pygame.mouse.get_pos()
+        mx, my = to_canvas(pygame.mouse.get_pos(), view)
         gx, gy = mx // CELL, my // CELL
         inside = 0 <= gx < GRID_W and 0 <= gy < GRID_H
         if inside:
@@ -279,8 +317,10 @@ def main():
         if not paused:
             world.step()
 
-        draw(screen, font, grid_surface, world, tool, radius, (mx, my),
+        draw(canvas, font, grid_surface, world, tool, radius, (mx, my),
              temp_view, paused, clock.get_fps(), paint_temp)
+        window = pygame.display.get_surface()
+        present(window, canvas, fit_rect(window.get_size()))
         pygame.display.flip()
         clock.tick(FPS)
 
