@@ -16,11 +16,11 @@ from particles import (  # noqa: E402
 from simulation import GravityField, World, pairwise_force  # noqa: E402
 
 
-# ---- gravidade ------------------------------------------------------------
+# ---- gravity --------------------------------------------------------------
 
 def test_falloff_minus_one_is_the_original_formula():
-    # Partículas em (0,0), (2,3), (1,4), (-5,-4): com FALLOFF = -1 a força na
-    # primeira é a soma simples (2 + 1 - 5, 3 + 4 - 4) = (-2, 3).
+    # Particles at (0,0), (2,3), (1,4), (-5,-4): with FALLOFF = -1 the force on the
+    # first one is the plain sum (2 + 1 - 5, 3 + 4 - 4) = (-2, 3).
     pts = [(0, 0), (2, 3), (1, 4), (-5, -4)]
     fx, fy = pairwise_force(0, pts, falloff=-1)
     assert (round(fx, 9), round(fy, 9)) == (-2, 3)
@@ -43,7 +43,7 @@ def test_fft_field_matches_direct_sum():
     fx, fy, _ = GravityField(w, h).compute(grid)
     for i, (x, y) in enumerate(pts):
         ex, ey = pairwise_force(i, pts, masses)
-        # A FFT roda em precisão simples (float32): erro relativo ~1e-6.
+        # The FFT runs in single precision (float32): relative error ~1e-6.
         scale = max(1.0, abs(ex), abs(ey))
         assert abs(fx[x, y] - ex) < 1e-5 * scale and abs(fy[x, y] - ey) < 1e-5 * scale
 
@@ -78,7 +78,7 @@ def test_particles_are_conserved():
     assert w.count() == before
 
 
-# ---- calor ---------------------------------------------------------------
+# ---- heat ----------------------------------------------------------------
 
 def _no_external_heat(monkeypatch):
     monkeypatch.setattr(simulation, "RADIOGENIC_SCALE", 0.0)
@@ -97,8 +97,8 @@ def test_heat_diffuses_between_neighbours(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(20, 20, seed=3)
     w.paint(10, 10, BASALT, radius=4, temp=500)
-    w.paint(10, 10, BASALT)  # já ocupado: não muda nada
-    w.heat(10, 10, 500)     # centro a 1000 K
+    w.paint(10, 10, BASALT)  # already occupied: changes nothing
+    w.heat(10, 10, 500)     # center at 1000 K
     for _ in range(30):
         w.exchange_heat()
     assert w.temp[10, 10] < 900
@@ -143,7 +143,7 @@ def test_radiation_goes_towards_space_temperature(monkeypatch):
 def test_radiogenic_heat_leaves_big_bodies_hot_inside():
     w = World(60, 60, seed=6)
     w.paint(30, 30, BASALT, radius=15)
-    w.paint(5, 5, BASALT)  # grão isolado
+    w.paint(5, 5, BASALT)  # isolated grain
     for _ in range(300):
         w.update_pressure()
         w.exchange_heat()
@@ -154,14 +154,14 @@ def test_falling_turns_potential_energy_into_heat(monkeypatch):
     _no_external_heat(monkeypatch)
     monkeypatch.setattr(simulation, "FALL_HEAT", 0.05)
     w = World(60, 60, seed=10)
-    w.paint(30, 30, BASALT, radius=20, density=0.3)  # nuvem de poeira
+    w.paint(30, 30, BASALT, radius=20, density=0.3)  # dust cloud
     before = w.energy.sum()
     for _ in range(60):
         w.step()
     assert w.energy.sum() > before * 1.05
 
 
-# ---- pressão --------------------------------------------------------------
+# ---- pressure -------------------------------------------------------------
 
 def test_depth_map():
     filled = np.zeros((9, 9), dtype=bool)
@@ -174,11 +174,11 @@ def test_pressure_keeps_the_deep_interior_solid(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(40, 40, seed=11)
     w.paint(20, 20, BASALT, radius=14)
-    # Toda a pedra recebe energia de lava a ~1520 K (na pressão da superfície).
+    # All the rock gets the energy of lava at ~1520 K (at surface pressure).
     w.energy[w.cells == BASALT] = energy_for(BASALT, 1520, LIQUID)
     w._refresh_thermal()
-    assert w.state[20, 6] == LIQUID    # superfície: derrete
-    assert w.state[20, 20] == SOLID    # centro: a pressão sobe a fusão
+    assert w.state[20, 6] == LIQUID    # surface: melts
+    assert w.state[20, 20] == SOLID    # center: pressure raises the melting point
     assert w.melt[20, 20] > w.melt[20, 6]
 
 
@@ -194,7 +194,7 @@ def test_space_temperature_is_adjustable():
     assert World(5, 5, space_temp=123).space_temp == 123
 
 
-# ---- estados --------------------------------------------------------------
+# ---- states ---------------------------------------------------------------
 
 def test_states_follow_temperature_in_kelvin():
     w = World(10, 10, seed=6)
@@ -211,12 +211,12 @@ def test_states_follow_temperature_in_kelvin():
 def test_melting_absorbs_latent_heat(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(5, 5, seed=7)
-    w.paint(2, 2, WATER, temp=263)        # gelo
-    w.heat(2, 2, 10)                      # chega ao ponto de fusão
+    w.paint(2, 2, WATER, temp=263)        # ice
+    w.heat(2, 2, 10)                      # reaches the melting point
     assert w.state[2, 2] == SOLID and w.temp[2, 2] == 273
-    w.heat(2, 2, 100)                     # 100 K × 1.9 = 190 J < 334 J de calor latente
+    w.heat(2, 2, 100)                     # 100 K × 1.9 = 190 J < 334 J of latent heat
     assert w.state[2, 2] == SOLID and w.temp[2, 2] == 273
-    w.heat(2, 2, 100)                     # 380 J no total: derrete e sobram 46 J
+    w.heat(2, 2, 100)                     # 380 J in total: it melts with 46 J to spare
     assert w.state[2, 2] == LIQUID
     assert abs(w.temp[2, 2] - (273 + 46 / 4.2)) < 1e-6
 
@@ -225,7 +225,7 @@ def test_freezing_releases_latent_heat_before_solidifying(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(5, 5, seed=8)
     w.paint(2, 2, WATER, temp=274)
-    w.heat(2, 2, -20)                     # perde 84 J: chega a 273 K mas segue líquida
+    w.heat(2, 2, -20)                     # loses 84 J: reaches 273 K but stays liquid
     assert w.state[2, 2] == LIQUID and w.temp[2, 2] == 273
 
 
@@ -262,7 +262,7 @@ def test_melting_point_follows_moving_particles():
         assert (w.melt[occ & (w.cells == BASALT)] >= 1473).all()
 
 
-# ---- lava, basalto, obsidiana e terra ------------------------------------
+# ---- lava, basalt, obsidian and dirt -------------------------------------
 
 def _lava_cell(world, x, y, material=BASALT):
     world.paint(x, y, material, temp=1500)
@@ -273,7 +273,7 @@ def test_lava_cooled_slowly_becomes_basalt(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(5, 5, seed=14)
     _lava_cell(w, 2, 2)
-    for _ in range(200):                  # perde pouco calor por vez
+    for _ in range(200):                  # loses little heat at a time
         w.heat(2, 2, -5)
         if w.state[2, 2] == SOLID:
             break
@@ -284,7 +284,7 @@ def test_lava_quenched_becomes_obsidian(monkeypatch):
     _no_external_heat(monkeypatch)
     w = World(5, 5, seed=15)
     _lava_cell(w, 2, 2)
-    w.heat(2, 2, -1000)                   # ferramenta de esfriar forte: esfria de uma vez
+    w.heat(2, 2, -1000)                   # strong cooling tool: cools all at once
     assert (w.cells[2, 2], w.state[2, 2]) == (OBSIDIAN, SOLID)
 
 
@@ -332,11 +332,11 @@ def test_rocks_sink_in_powders_and_powders_sink_in_water():
         assert DENSITY[WATER, LIQUID] < p
 
 
-@pytest.mark.parametrize("rock", [OBSIDIAN, BASALT], ids=["obsidiana", "basalto"])
-@pytest.mark.parametrize("powder", [SAND, DIRT], ids=["areia", "terra"])
+@pytest.mark.parametrize("rock", [OBSIDIAN, BASALT], ids=["obsidian", "basalt"])
+@pytest.mark.parametrize("powder", [SAND, DIRT], ids=["sand", "dirt"])
 def test_rock_sinks_through_powder(rock, powder):
     w = World(30, 60, seed=19)
-    w.paint(15, 55, BASALT, radius=4)          # "chão" que atrai tudo para baixo
+    w.paint(15, 55, BASALT, radius=4)          # "ground" that pulls everything down
     for y in range(30, 51):
         for x in range(8, 23):
             w.paint(x, y, powder)
@@ -347,13 +347,13 @@ def test_rock_sinks_through_powder(rock, powder):
         w.step()
     ys = [y for x, y in zip(*np.nonzero(w.cells == rock)) if y < 51 or rock != BASALT]
     if rock == BASALT:
-        # O grão de basalto se junta ao chão: basta não ter ficado lá em cima.
+        # The basalt grain merges with the ground: it just must not have stayed up there.
         assert not any(y <= start + 5 for y in ys)
     else:
         assert len(ys) == 1 and ys[0] > start + 5
 
 
-# ---- otimização: pular partículas presas ----------------------------------
+# ---- optimization: skipping stuck particles -------------------------------
 
 def test_mobile_mask_skips_the_inside_of_a_body():
     w = World(40, 40, seed=20)
@@ -361,9 +361,9 @@ def test_mobile_mask_skips_the_inside_of_a_body():
     w._compute_fields()
     fx, fy, _ = w._fields
     mobile = w.mobile_mask(fx, fy)
-    assert not mobile[20, 20]                 # centro: cercado de vizinhos iguais
+    assert not mobile[20, 20]                 # center: surrounded by identical neighbors
     assert mobile.sum() < 0.5 * w.count()
-    w.paint(20, 3, SAND)                      # grão solto acima do corpo
+    w.paint(20, 3, SAND)                      # loose grain above the body
     w._compute_fields()
     fx, fy, _ = w._fields
     assert w.mobile_mask(fx, fy)[20, 3]
@@ -395,14 +395,14 @@ def test_skipping_stuck_particles_does_not_change_falling(monkeypatch):
         monkeypatch.setattr(simulation, "SKIP_STUCK", skip)
         results[skip] = np.mean([_falling_block(s) for s in range(4)], axis=0)
     (x0, spread0), (x1, spread1) = results[False], results[True]
-    assert x0 > 75 and x1 > 75                # o bloco realmente caiu
+    assert x0 > 75 and x1 > 75                # the block really fell
     assert abs(x0 - x1) < 0.6 and abs(spread0 - spread1) < 0.4
 
 
-# ---- sal e água salgada ---------------------------------------------------
+# ---- salt and salt water --------------------------------------------------
 
 def _settle(w):
-    """Prepara campos e pressão sem mover nada (para testar react isolado)."""
+    """Prepares fields and pressure without moving anything (to test react in isolation)."""
     w._compute_fields()
     w.update_pressure()
 
@@ -421,7 +421,7 @@ def test_salt_dissolves_in_fresh_water(monkeypatch):
 def test_boiling_brine_leaves_salt_and_vapor():
     w = World(30, 30, seed=31)
     w.paint(15, 15, BRINE, radius=6, temp=ROOM_TEMP)
-    w.heat(15, 15, 1500, radius=6)        # ferve tudo
+    w.heat(15, 15, 1500, radius=6)        # boils everything
     _settle(w)
     w.react()
     assert not (w.cells == BRINE).any()
@@ -435,10 +435,10 @@ def test_brine_freezes_below_fresh_water():
     assert w.state[1, 1] == LIQUID and w.state[4, 4] == SOLID
 
 
-# ---- plantas ---------------------------------------------------------------
+# ---- plants ----------------------------------------------------------------
 
 def _ground(w, material, top):
-    """Faixa de `material` da linha `top` até o fundo: a gravidade aponta para +y."""
+    """Strip of `material` from row `top` to the bottom: gravity points to +y."""
     for x in range(w.width):
         for y in range(top, w.height):
             w.paint(x, y, material)
@@ -454,7 +454,7 @@ def test_seed_on_dirt_grows_a_plant_upwards(monkeypatch):
     for _ in range(8):
         w.react()
     xs, ys = np.nonzero(w.cells == PLANT)
-    assert len(xs) >= 4 and ys.min() < 36   # cresceu para cima (y menor)
+    assert len(xs) >= 4 and ys.min() < 36   # grew upwards (smaller y)
 
 
 def test_seed_sinks_in_water_and_stays_dormant(monkeypatch):
@@ -468,8 +468,8 @@ def test_seed_sinks_in_water_and_stays_dormant(monkeypatch):
     for _ in range(40):
         w.step()
     ys = np.nonzero(w.cells == SEED)[1]
-    assert len(ys) == 1 and ys[0] >= 45          # afundou até perto do fundo
-    assert not (w.cells == PLANT).any()          # e não germinou debaixo d'água
+    assert len(ys) == 1 and ys[0] >= 45          # sank to near the bottom
+    assert not (w.cells == PLANT).any()          # and did not germinate underwater
 
 
 def test_dirt_buries_a_plant_instead_of_sinking_through_it():
@@ -482,19 +482,19 @@ def test_dirt_buries_a_plant_instead_of_sinking_through_it():
             w.paint(x, y, DIRT)
     for _ in range(40):
         w.step()
-    assert (w.cells[:, 29] == PLANT).all()  # continua embaixo da terra
+    assert (w.cells[:, 29] == PLANT).all()  # still under the dirt
 
 
 def test_ice_floats_but_plants_stay_put_when_flooded():
     w = World(20, 40, seed=36)
-    _ground(w, BASALT, 30)                # chão pesado: a gravidade aponta para +y
+    _ground(w, BASALT, 30)                # heavy ground: gravity points to +y
     for x in range(20):
         for y in range(15, 30):
             w.paint(x, y, WATER)
     w.erase(10, 29)
-    w.paint(10, 29, PLANT)                # planta no fundo, alagada
+    w.paint(10, 29, PLANT)                # plant at the bottom, flooded
     w.erase(5, 28)
-    w.paint(5, 28, WATER, temp=250)       # gelo submerso
+    w.paint(5, 28, WATER, temp=250)       # submerged ice
     for _ in range(60):
         w.step()
     assert w.cells[10, 29] == PLANT
@@ -503,9 +503,9 @@ def test_ice_floats_but_plants_stay_put_when_flooded():
 
 
 def test_a_rock_layer_holds_up_like_an_arch_but_a_loose_rock_sinks():
-    # Placa grossa de basalto (a gravidade aponta para +y na parte de cima) com
-    # um bolsão de petróleo fechado dos lados e por baixo, coberto por uma
-    # camada de obsidiana: a rocha se apoia nas laterais e não afunda nele.
+    # Thick basalt slab (gravity points to +y in the upper part) with an oil
+    # pocket closed at the sides and below, covered by a layer of obsidian: the
+    # rock rests on the sides and does not sink into it.
     w = World(60, 80, seed=45)
     _ground(w, BASALT, 30)
     pocket = (slice(20, 40), slice(36, 40))
@@ -519,10 +519,10 @@ def test_a_rock_layer_holds_up_like_an_arch_but_a_loose_rock_sinks():
             w.paint(x, y, OIL)
         for y in range(33, 36):
             w.paint(x, y, OBSIDIAN)
-    w.paint(30, 10, OBSIDIAN)                 # pedra solta caindo
+    w.paint(30, 10, OBSIDIAN)                 # loose rock falling
     for _ in range(60):
         w.step()
-    assert (w.cells[pocket] == OIL).all()     # o petróleo ficou preso
+    assert (w.cells[pocket] == OIL).all()     # the oil stayed trapped
     assert w.cells[30, 10] == EMPTY
 
 
@@ -534,14 +534,14 @@ def test_a_loose_block_still_sinks_in_water():
             w.paint(x, y, WATER)
     for x in range(13, 18):
         for y in range(25, 30):
-            w.paint(x, y, OBSIDIAN)           # bloco 5x5 em cima da água
+            w.paint(x, y, OBSIDIAN)           # 5x5 block on top of the water
     for _ in range(150):
         w.step()
     ys = np.nonzero(w.cells == OBSIDIAN)[1]
-    assert ys.mean() > 40                     # afundou (desfazendo-se pelas bordas)
+    assert ys.mean() > 40                     # sank (crumbling from the edges)
 
 
-# ---- petróleo, carvão, grafite e diamante ----------------------------------
+# ---- oil, coal, graphite and diamond ---------------------------------------
 
 def _buried(material, temp, depth_layers=6):
     w = World(30, 30, seed=37)
@@ -585,7 +585,7 @@ def test_covered_plant_without_air_chars_into_coal_above_600_k():
 
 def test_hot_plant_at_the_surface_stays_a_plant_until_there_is_air():
     w = World(10, 10, seed=38)
-    w.paint(5, 5, PLANT, temp=700)        # sozinha no vácuo: nem queima, nem vira carvão
+    w.paint(5, 5, PLANT, temp=700)        # alone in vacuum: neither burns nor turns into coal
     _settle(w)
     w.react()
     assert w.cells[5, 5] == PLANT
@@ -617,7 +617,7 @@ def test_oil_floats_on_water_and_rises_through_dirt():
     assert DENSITY[OIL, LIQUID] < DENSITY[WATER, LIQUID] < DENSITY[DIRT, SOLID]
 
 
-# ---- atmosfera ---------------------------------------------------------------
+# ---- atmosphere --------------------------------------------------------------
 
 def test_gas_at_the_edge_of_the_world_escapes():
     w = World(10, 10, seed=41)
@@ -641,7 +641,7 @@ def test_air_exposed_to_space_barely_cools(monkeypatch):
 
 
 def _atmosphere_kept(radius, ticks=600, margin=30):
-    """Fração de ar que sobra em volta de um planeta, com a mesma distância até a borda."""
+    """Fraction of air left around a planet, with the same distance to the edge."""
     n = 2 * (radius + 6 + margin)
     c = n // 2
     w = World(n, n, seed=43)
@@ -656,16 +656,17 @@ def _atmosphere_kept(radius, ticks=600, margin=30):
 
 
 def test_big_planets_keep_their_atmosphere_and_small_ones_lose_it(monkeypatch):
-    # Todo o gás se move a cada tick: o teste é sobre a física, não sobre a
-    # otimização que move só uma fração dele.
+    # All the gas moves every tick: the test is about the physics, not about the
+    # optimization that moves only a fraction of it.
     monkeypatch.setattr(simulation, "GAS_STEP_FRACTION", 1.0)
     small, big = _atmosphere_kept(8), _atmosphere_kept(30)
     assert big > 0.9 and small < big - 0.1
 
 
 def test_lone_drop_falls_steadily_without_being_pulled_back_by_itself():
-    # O campo inclui a atração da própria gota onde ela estava quando foi
-    # calculado; sem descontar isso, ela tremia no lugar em vez de cair.
+    # The field includes the pull of the drop itself where it was when the field
+    # was computed; without subtracting it, the drop jittered in place instead of
+    # falling.
     w = World(120, 60, seed=44, space_temp=ROOM_TEMP)
     w.paint(100, 30, BASALT, radius=12)
     w.paint(20, 30, WATER, temp=ROOM_TEMP)
@@ -673,12 +674,12 @@ def test_lone_drop_falls_steadily_without_being_pulled_back_by_itself():
     for _ in range(20):
         w.step()
         xs.append(int(np.nonzero(w.cells == WATER)[0][0]))
-    assert xs[-1] - 20 >= 15                       # andou na direção do planeta
-    assert sum(b < a for a, b in zip(xs, xs[1:])) <= 2  # quase nunca voltou
+    assert xs[-1] - 20 >= 15                       # moved towards the planet
+    assert sum(b < a for a, b in zip(xs, xs[1:])) <= 2  # almost never went back
 
 
 
-# ---- fogo --------------------------------------------------------------------
+# ---- fire --------------------------------------------------------------------
 
 def _no_heat_loss(monkeypatch):
     monkeypatch.setattr(simulation, "RADIOGENIC_SCALE", 0.0)
@@ -697,17 +698,17 @@ def test_hot_plant_touching_air_burns(monkeypatch):
     _settle(w)
     w.react()
     assert w.cells[5, 5] in (CO2, WATER) and w.state[5, 5] == GAS
-    assert w.temp[5, 5] > 1000                       # gás da queima, quente como chama
-    assert (w.cells == OXYGEN).sum() == air_before - 1  # gastou uma célula de ar
+    assert w.temp[5, 5] > 1000                       # combustion gas, as hot as a flame
+    assert (w.cells == OXYGEN).sum() == air_before - 1  # used up one air cell
 
 
 def test_nothing_burns_without_air(monkeypatch):
     monkeypatch.setattr(simulation, "BURN_CHANCE", 1.0)
     w = World(10, 10, seed=51)
-    w.paint(5, 5, PLANT, temp=550)                   # no vácuo
+    w.paint(5, 5, PLANT, temp=550)                   # in vacuum
     w.paint(2, 2, CO2, radius=1)
     w.erase(2, 2)
-    w.paint(2, 2, OIL, temp=550)                     # cercado de gás carbônico
+    w.paint(2, 2, OIL, temp=550)                     # surrounded by carbon dioxide
     _settle(w)
     w.react()
     assert w.cells[5, 5] == PLANT and w.cells[2, 2] == OIL
@@ -722,7 +723,7 @@ def test_each_fuel_needs_its_ignition_temperature(monkeypatch):
         w.paint(x, 5, COAL, temp=t)
     _settle(w)
     w.react()
-    assert w.cells[7, 5] == COAL                     # abaixo dos ~700 K do carvão
+    assert w.cells[7, 5] == COAL                     # below coal's ~700 K
     assert w.cells[13, 5] == CO2
 
 
@@ -735,14 +736,14 @@ def test_fire_spreads_through_plants_in_air(monkeypatch):
     for x in range(10, 50):
         w.erase(x, 10)
         w.paint(x, 10, PLANT, temp=ROOM_TEMP)
-    w.heat(10, 10, 400)                              # acende uma ponta
+    w.heat(10, 10, 400)                              # lights one end
     plants = int((w.cells == PLANT).sum())
     for _ in range(200):
         w.update_pressure()
         w.exchange_heat()
         w.update_states()
         w.react()
-    assert (w.cells == PLANT).sum() < plants * 0.3   # o fogo correu pela fileira
+    assert (w.cells == PLANT).sum() < plants * 0.3   # the fire ran along the row
 
 
 def test_fire_in_a_closed_box_goes_out_when_the_air_runs_out(monkeypatch):
@@ -753,21 +754,21 @@ def test_fire_in_a_closed_box_goes_out_when_the_air_runs_out(monkeypatch):
             edge = x in (0, 19) or y in (0, 19)
             w.paint(x, y, GLASS if edge else PLANT, temp=ROOM_TEMP)
     w.erase(5, 5)
-    w.paint(5, 5, OXYGEN)                               # um pouquinho de ar lá dentro
+    w.paint(5, 5, OXYGEN)                               # a little bit of air inside
     w.erase(6, 5)
     w.paint(6, 5, OXYGEN)
-    w.heat(5, 6, 900)                                # acende a planta encostada no ar
+    w.heat(5, 6, 900)                                # lights the plant touching the air
     for _ in range(100):
         w.update_pressure()
         w.exchange_heat()
         w.update_states()
         w.react()
-    assert (w.cells == OXYGEN).sum() < 2                # o fogo gastou o ar...
-    assert (w.cells == PLANT).sum() > 250            # ... e se apagou: quase tudo continua planta
+    assert (w.cells == OXYGEN).sum() < 2                # the fire used up the air...
+    assert (w.cells == PLANT).sum() > 250            # ... and went out: almost everything is still plant
 
 
 
-# ---- plantas sem apoio e na areia ---------------------------------------------
+# ---- plants without support and on sand ---------------------------------------
 
 def _tree(w, x, top, height):
     for y in range(top - height, top):
@@ -790,13 +791,13 @@ def test_a_tree_that_loses_its_ground_falls():
         for y in range(40, 50):
             w.paint(x, y, DIRT)
     _tree(w, 15, 40, 8)
-    for x in range(8, 23):                    # abre um buraco largo embaixo da árvore
+    for x in range(8, 23):                    # opens a wide hole under the tree
         for y in range(40, 50):
             w.erase(x, y)
     for _ in range(80):
         w.step()
     ys = np.nonzero(w.cells == PLANT)[1]
-    assert len(ys) == 8 and ys.min() > 40     # caiu até o fundo do buraco
+    assert len(ys) == 8 and ys.min() > 40     # fell to the bottom of the hole
 
 
 def test_branches_hang_on_the_tree():
@@ -804,7 +805,7 @@ def test_branches_hang_on_the_tree():
     _ground(w, DIRT, 40)
     _tree(w, 15, 40, 8)
     for x in (13, 14, 16, 17):
-        w.paint(x, 33, PLANT)                 # galhos presos no tronco
+        w.paint(x, 33, PLANT)                 # branches attached to the trunk
     w.update_pressure()
     assert not w.loose.any()
 
@@ -820,12 +821,12 @@ def test_seed_on_sand_grows_a_small_plant(monkeypatch):
     assert simulation.SAND_PLANT_SIZE[0] <= w.life[15, 39] <= simulation.SAND_PLANT_SIZE[1]
 
 
-# ---- ar: nitrogênio, oxigênio e turbulência; fotossíntese -------------------------
+# ---- air: nitrogen, oxygen and turbulence; photosynthesis -------------------------
 
 def _gas_column(monkeypatch, seed, bottom, top, ticks):
-    """Chão de ferro embaixo, `bottom` na metade de baixo do gás e `top` na de cima.
+    """Iron ground below, `bottom` in the lower half of the gas and `top` in the upper half.
 
-    O escape pela borda do mundo fica desligado: o teste é só sobre a mistura.
+    Escape through the edge of the world is turned off: the test is only about mixing.
     """
     monkeypatch.setattr(World, "_escape_gas", lambda self: None)
     w = World(30, 80, seed=seed, space_temp=ROOM_TEMP)
@@ -845,14 +846,14 @@ def _mean_height(w, material):
 
 def test_nitrogen_and_oxygen_mix(monkeypatch):
     monkeypatch.setattr(simulation, "GAS_STEP_FRACTION", 1.0)
-    # Começam separados (20 células entre as médias): a turbulência mistura.
+    # They start separated (20 cells between the means): turbulence mixes them.
     w = _gas_column(monkeypatch, 70, NITROGEN, OXYGEN, 600)
     assert abs(_mean_height(w, OXYGEN) - _mean_height(w, NITROGEN)) < 6
 
 
 def test_only_large_density_differences_separate_gases(monkeypatch):
-    # Sem agitação, um gás só desce trocando de lugar com outro bem mais leve:
-    # o gás carbônico afunda no nitrogênio; o oxigênio (14% mais denso) não.
+    # Without agitation, a gas only descends by swapping with a much lighter one:
+    # carbon dioxide sinks in nitrogen; oxygen (14% denser) does not.
     monkeypatch.setattr(simulation, "GAS_AGITATION", 0.0)
     monkeypatch.setattr(simulation, "GAS_STEP_FRACTION", 1.0)
     monkeypatch.setattr(World, "_escape_gas", lambda self: None)
@@ -867,10 +868,10 @@ def test_only_large_density_differences_separate_gases(monkeypatch):
                 w.paint(x, y, heavy, temp=ROOM_TEMP)
         for _ in range(60):
             w.step()
-        center = w.cells[5:15]                # longe das bordas, onde a gravidade é torta
+        center = w.cells[5:15]                # far from the edges, where gravity is skewed
         results[heavy] = np.nonzero(center == heavy)[1].mean()
-    assert results[CO2] > 31          # afundou no nitrogênio (y maior = mais embaixo)
-    assert results[OXYGEN] < 30       # ficou por cima
+    assert results[CO2] > 31          # sank in the nitrogen (larger y = lower down)
+    assert results[OXYGEN] < 30       # stayed on top
 
 
 def test_fire_needs_oxygen_not_nitrogen(monkeypatch):
@@ -892,4 +893,4 @@ def test_plants_turn_carbon_dioxide_into_oxygen_and_grow(monkeypatch):
     _settle(w)
     w.react()
     assert w.cells[6, 5] == OXYGEN and w.state[6, 5] == GAS
-    assert w.life[5, 5] >= 1                            # o carbono virou planta
+    assert w.life[5, 5] >= 1                            # the carbon became plant

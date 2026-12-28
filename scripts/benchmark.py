@@ -1,9 +1,9 @@
-"""Mede o desempenho da simulação e do desenho em cenários fixos.
+"""Measures the performance of the simulation and of the drawing in fixed scenarios.
 
-Uso: python scripts/benchmark.py [ticks]
+Usage: python scripts/benchmark.py [ticks]
 
-Cada cenário é preparado, roda alguns ticks de aquecimento e depois mede o
-tempo do tick da simulação e do desenho de um frame (sem abrir janela).
+Each scenario is prepared, runs a few warm-up ticks and then has the time of the
+simulation tick and of drawing one frame measured (without opening a window).
 """
 import os
 import sys
@@ -26,8 +26,8 @@ CX, CY = W // 2, H // 2
 
 
 def layered_planet(layers, seed=1, r_solid=None, core_temp=2900, space_temp=3.0):
-    """Planeta em camadas concêntricas (material, raio, densidade do pincel), já
-    com interior quente."""
+    """Planet in concentric layers (material, radius, brush density), already with
+    a hot interior."""
     w = World(W, H, seed=seed, space_temp=space_temp)
     r_solid = r_solid or layers[-2][1]
     for x in range(W):
@@ -56,8 +56,8 @@ def big_planet():
 
 
 def earth_planet():
-    """O planeta de exemplo (tecla P no jogo), com todos os elementos."""
-    w = planets.build("terra", W, H)
+    """The sample planet (P key in the game), with every element."""
+    w = planets.build("earth", W, H)
     for _ in range(150):
         w.step()
     return w
@@ -76,24 +76,24 @@ def collapsing_cloud():
 
 
 SCENARIOS = [
-    ("planeta equilibrado", balanced_planet),
-    ("nuvem desabando", collapsing_cloud),
-    ("planeta grande", big_planet),
-    ("planeta Terra", earth_planet),
+    ("balanced planet", balanced_planet),
+    ("collapsing cloud", collapsing_cloud),
+    ("big planet", big_planet),
+    ("Earth planet", earth_planet),
 ]
 
 
 def measure(world, ticks, screen, font, grid):
-    times = {"tick": [], "desenho": []}
+    times = {"tick": [], "draw": []}
     for _ in range(ticks):
         t0 = time.perf_counter()
         world.step()
         times["tick"].append(time.perf_counter() - t0)
         t0 = time.perf_counter()
         main.draw(screen, font, grid, world, 2, 3, (400, 300), False, False, 60.0)
-        times["desenho"].append(time.perf_counter() - t0)
-    # Média aparada (sem os 10% extremos de cada lado): inclui os ticks que
-    # recalculam a pressão, mas resiste a picos de outros processos na máquina.
+        times["draw"].append(time.perf_counter() - t0)
+    # Trimmed mean (without the extreme 10% on each side): includes the ticks that
+    # recompute the pressure, but resists spikes from other processes on the machine.
     def trimmed(v):
         v = np.sort(v)
         cut = len(v) // 10
@@ -113,7 +113,7 @@ def main_benchmark():
         ms = measure(world, ticks, screen, font, grid)
         frame = sum(ms.values())
         detail = "  ".join(f"{k} {v:4.1f}" for k, v in ms.items())
-        print(f"{name:>20} ({n:>5} partículas): {frame:5.1f} ms/frame = {1000 / frame:4.0f} fps"
+        print(f"{name:>20} ({n:>5} particles): {frame:5.1f} ms/frame = {1000 / frame:4.0f} fps"
               f"  |  {detail}")
 
 

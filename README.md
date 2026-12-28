@@ -1,193 +1,193 @@
 # Atom Attracting Game
 
-Uma simulação em grade 2D, no estilo Falling Sand, em que **cada partícula atrai todas as outras**. Em vez de cair "para baixo", a matéria se junta em planetas redondos: o que é mais denso vai para o núcleo, e líquidos e gases formam oceanos e atmosferas. Todo material tem três estados (sólido, líquido e gasoso), com temperaturas em kelvin baseadas nos valores reais, calor latente e um balanço de calor que deixa planetas grandes com núcleo quente e superfície fria. Só planetas grandes o bastante seguram uma atmosfera, sementes viram plantas, plantas enterradas viram petróleo, carvão, grafite e diamante, e combustíveis pegam fogo quando há ar.
+A 2D grid simulation, in the Falling Sand style, where **every particle attracts all the others**. Instead of falling "down", matter gathers into round planets: denser stuff goes to the core, and liquids and gases form oceans and atmospheres. Every material has three states (solid, liquid and gas), with temperatures in kelvin based on real values, latent heat and a heat balance that leaves large planets with a hot core and a cold surface. Only planets that are large enough hold an atmosphere, seeds grow into plants, buried plants turn into oil, coal, graphite and diamond, and fuels catch fire when there is air.
 
-| Materiais | Temperatura (`T`) |
+| Materials | Temperature (`T`) |
 | --------- | ----------------- |
-| ![Planeta de exemplo em camadas: núcleo interno sólido, núcleo externo líquido, manto, crosta com continentes e florestas, oceano e atmosfera](screenshots/planet.png) | ![O mesmo planeta na visão de temperatura: núcleo a milhares de kelvin, superfície e atmosfera frias](screenshots/planet-temperature.png) |
+| ![Sample planet in layers: solid inner core, liquid outer core, mantle, crust with continents and forests, ocean and atmosphere](screenshots/planet.png) | ![The same planet in the temperature view: core at thousands of kelvin, cold surface and atmosphere](screenshots/planet-temperature.png) |
 
-O planeta de exemplo (tecla `P` no jogo), parecido com os diagramas das camadas da Terra: núcleo interno de ferro sólido, núcleo externo de ferro líquido, manto de basalto, crosta com continentes, florestas, deserto e lago, oceano de água salgada, uma ilha vulcânica e a atmosfera de nitrogênio e oxigênio, com um pouco de gás carbônico. Lá dentro há carvão, grafite, um bolsão de petróleo e diamantes no fundo do manto. O espaço está a 260 K, fazendo o papel de um Sol.
+The sample planet (`P` key in the game), resembling the diagrams of Earth's layers: solid iron inner core, liquid iron outer core, basalt mantle, crust with continents, forests, a desert and a lake, a saltwater ocean, a volcanic island and the nitrogen and oxygen atmosphere, with a little carbon dioxide. Inside there are coal, graphite, an oil pocket and diamonds at the bottom of the mantle. Space is at 260 K, playing the role of a Sun.
 
-## Como rodar
+## Running
 
 ```bash
 pip install -r requirements.txt
 python main.py
 ```
 
-## Controles
+## Controls
 
-| Tecla / mouse | Ação |
+| Key / mouse | Action |
 |---|---|
-| Clique na paleta | Escolhe o elemento (a paleta fica na barra inferior) |
-| `1` – `9`, `0` | Os 10 primeiros elementos: Areia, Terra, Água, Água salgada, Sal, Basalto, Obsidiana, Vidro, Ferro, Ar |
-| `Tab` / `Shift+Tab` | Próximo / anterior elemento (inclui Nitrogênio, Oxigênio, Gás carbônico, Semente, Planta, Petróleo, Carvão, Grafite e Diamante) |
-| `Q` / `E` | Ferramentas de esfriar / esquentar partículas (`Shift` = 5x mais rápido) |
-| `↑` / `↓` | Temperatura do pincel: em quantos K os elementos são pintados (50 K por toque, `Shift` = 500 K) |
-| `R` | Volta a temperatura do pincel para 293 K (20 °C) |
-| `[` / `]` | Diminui / aumenta a temperatura do espaço (10 K por toque) |
-| Botão esquerdo | Usa a ferramenta selecionada |
-| Botão direito | Apaga |
-| Roda do mouse | Tamanho do pincel |
-| `T` | Alterna a visão de temperatura |
-| `Espaço` | Pausa |
-| `C` | Limpa a tela |
-| `P` | Carrega o planeta de exemplo |
+| Click on the palette | Picks the element (the palette is in the bottom bar) |
+| `1` – `9`, `0` | The first 10 elements: Sand, Dirt, Water, Salt water, Salt, Basalt, Obsidian, Glass, Iron, Air |
+| `Tab` / `Shift+Tab` | Next / previous element (includes Nitrogen, Oxygen, Carbon dioxide, Seed, Plant, Oil, Coal, Graphite and Diamond) |
+| `Q` / `E` | Tools to cool / heat particles (`Shift` = 5x faster) |
+| `↑` / `↓` | Brush temperature: how many K elements are painted at (50 K per press, `Shift` = 500 K) |
+| `R` | Resets the brush temperature to 293 K (20 °C) |
+| `[` / `]` | Lowers / raises the temperature of space (10 K per press) |
+| Left button | Uses the selected tool |
+| Right button | Erases |
+| Mouse wheel | Brush size |
+| `T` | Toggles the temperature view |
+| `Space` | Pauses |
+| `C` | Clears the screen |
+| `P` | Loads the sample planet |
 
-O **Ar** da paleta não é um material: é um pincel que pinta a mistura real de nitrogênio (78%) e oxigênio (21%).
+The palette's **Air** is not a material: it is a brush that paints the real mixture of nitrogen (78%) and oxygen (21%).
 
-A temperatura do pincel define o estado em que o elemento nasce: água a 250 K vira gelo, basalto a 1600 K vira lava, e assim por diante. A cor de cada elemento na paleta é a do estado em que ele vai nascer. A barra inferior também mostra, para a célula sob o cursor, o material, o estado, a temperatura (K e °C), o ponto de fusão já ajustado pela pressão e a profundidade, além da temperatura do espaço.
+The brush temperature sets the state the element is created in: water at 250 K becomes ice, basalt at 1600 K becomes lava, and so on. The color of each element in the palette is that of the state it will be created in. The bottom bar also shows, for the cell under the cursor, the material, the state, the temperature (K and °C), the melting point already adjusted for pressure and the depth, as well as the temperature of space.
 
-A grade tem 360 × 270 células, desenhadas com 3 px cada.
+The grid has 360 × 270 cells, drawn at 3 px each.
 
-## Materiais
+## Materials
 
-Todas as temperaturas estão em **kelvin** e seguem os valores reais.
+All temperatures are in **kelvin** and follow the real values.
 
-| Material | Fusão | Ebulição | Observações |
+| Material | Melting | Boiling | Notes |
 |---|---|---|---|
-| Areia (quartzo) | 1986 K | 2503 K | Sólido em pó (escorrega). **Areia derretida que esfria vira vidro.** |
-| Água | 273 K | 373 K | O gelo é menos denso que a água e boia. |
-| Terra | 1473 K | 2773 K | Sólido em pó, leve. Derretida vira lava. |
-| Basalto | 1473 K | 2773 K | A rocha dos planetas. O basalto líquido é a lava. |
-| Obsidiana | 1473 K | 2773 K | Vidro vulcânico, menos denso que o basalto. Derretida vira lava. |
-| Ferro | 1811 K | 3134 K | Muito denso (vai para o núcleo) e ótimo condutor de calor. |
-| Vidro (sílica) | 1986 K | 2503 K | |
-| Sal | 1074 K | 1738 K | Pó. **Dissolve em água doce**: os dois viram água salgada. |
-| Água salgada | 252 K | 375 K | Congela abaixo da água doce. **Ao ferver, se separa em vapor e sal.** |
-| Nitrogênio | 63 K | 77 K | ~78% do ar. Inerte: não queima nem alimenta o fogo. |
-| Oxigênio | 54 K | 90 K | ~21% do ar. É o que o fogo consome. Líquido, é azul-claro, como o real. |
-| Semente | — | — | Pó. Germina na terra ou na areia (ver abaixo); na água afunda e fica dormente. |
-| Planta | — | — | Presa ao chão, não se move; solta, cai. Mais densa que a água: alagada, fica no lugar. |
-| Petróleo | 230 K | 620 K | Líquido leve: boia na água e sobe por areia e terra. |
-| Carvão, Grafite, Diamante | — | — | Carbono: só derrete perto de 3.900 K. O grafite e o diamante conduzem muito bem o calor. |
-| Gás carbônico | 194 K | 195 K | Produto da combustão. Mais pesado que o ar, se acumula embaixo, e não alimenta o fogo. Abaixo de ~195 K vira gelo seco. |
+| Sand (quartz) | 1986 K | 2503 K | Powdery solid (it slides). **Molten sand that cools becomes glass.** |
+| Water | 273 K | 373 K | Ice is less dense than water and floats. |
+| Dirt | 1473 K | 2773 K | Powdery solid, light. Becomes lava when molten. |
+| Basalt | 1473 K | 2773 K | The rock of the planets. Liquid basalt is lava. |
+| Obsidian | 1473 K | 2773 K | Volcanic glass, less dense than basalt. Becomes lava when molten. |
+| Iron | 1811 K | 3134 K | Very dense (goes to the core) and a great heat conductor. |
+| Glass (silica) | 1986 K | 2503 K | |
+| Salt | 1074 K | 1738 K | Powder. **Dissolves in fresh water**: both become salt water. |
+| Salt water | 252 K | 375 K | Freezes below fresh water. **When it boils, it separates into steam and salt.** |
+| Nitrogen | 63 K | 77 K | ~78% of the air. Inert: it neither burns nor feeds fire. |
+| Oxygen | 54 K | 90 K | ~21% of the air. It is what fire consumes. When liquid, it is light blue, like the real one. |
+| Seed | — | — | Powder. Germinates on dirt or sand (see below); in water it sinks and stays dormant. |
+| Plant | — | — | Attached to the ground, it does not move; when loose, it falls. Denser than water: when flooded, it stays in place. |
+| Oil | 230 K | 620 K | Light liquid: floats on water and rises through sand and dirt. |
+| Coal, Graphite, Diamond | — | — | Carbon: only melts near 3,900 K. Graphite and diamond conduct heat very well. |
+| Carbon dioxide | 194 K | 195 K | Product of combustion. Heavier than air, it accumulates at the bottom, and does not feed fire. Below ~195 K it becomes dry ice. |
 
-Matéria orgânica não derrete: coberta e sem ar, acima de 600 K, planta e semente viram carvão (pirólise); com ar, pegam fogo.
+Organic matter does not melt: covered and without air, above 600 K, plants and seeds turn into coal (pyrolysis); with air, they catch fire.
 
-**Lava que esfria devagar vira basalto; lava que esfria rápido vira obsidiana.** É o que acontece na natureza: a obsidiana se forma quando a lava esfria rápido demais para cristalizar. No jogo, "rápido" é perder mais de `QUENCH_RATE` J num tick, o que acontece quando a lava toca água, fica exposta ao vácuo ou recebe a ferramenta de esfriar. A lava que esfria aos poucos no fundo do planeta vira basalto. Vale para qualquer lava, venha ela de basalto, obsidiana ou terra derretidos.
+**Lava that cools slowly becomes basalt; lava that cools fast becomes obsidian.** This is what happens in nature: obsidian forms when lava cools too fast to crystallize. In the game, "fast" means losing more than `QUENCH_RATE` J in one tick, which happens when lava touches water, is exposed to the vacuum or gets the cooling tool. Lava that cools gradually deep inside the planet becomes basalt. This applies to any lava, whether it comes from molten basalt, obsidian or dirt.
 
-A capacidade térmica e o calor latente da água são os reais. Os das rochas e metais têm a ordem de grandeza real, mas o calor latente de vaporização deles foi reduzido para dar para fervê-los no jogo.
+The heat capacity and latent heat of water are the real ones. Those of rocks and metals have the real order of magnitude, but their latent heat of vaporization was reduced so that they can be boiled in the game.
 
-Sólidos rígidos andam na direção da força e só às vezes tombam pelas diagonais. Sólidos em pó escorregam sempre. Líquidos escorrem para os lados. Gases se agitam em direções aleatórias. O mais denso afunda no menos denso, trocando de lugar com ele, com duas exceções para sólidos rígidos:
+Rigid solids move in the direction of the force and only sometimes topple diagonally. Powdery solids always slide. Liquids flow sideways. Gases are agitated in random directions. Denser matter sinks into less dense matter, swapping places with it, with two exceptions for rigid solids:
 
-- **Só líquidos atravessam sólidos rígidos.** Terra jogada sobre uma planta a enterra, em vez de afundar através dela; a água continua fazendo o gelo boiar, e rochas continuam afundando em areia e terra.
-- **Camadas de rocha se sustentam como um arco.** Um sólido rígido apoiado dos dois lados por outros sólidos rígidos (ou pela borda do mundo) não afunda no que está embaixo, e um sólido rígido assentado sobre rocha não tomba de lado. Assim uma rocha de capeamento prende um bolsão de petróleo. Uma pedra ou um bloco solto continua afundando: as células da beirada não têm apoio, descem, e o bloco se desfaz pelas bordas.
+- **Only liquids pass through rigid solids.** Dirt thrown on a plant buries it instead of sinking through it; water still makes ice float, and rocks still sink in sand and dirt.
+- **Rock layers hold themselves up like an arch.** A rigid solid supported on both sides by other rigid solids (or by the edge of the world) does not sink into what is below it, and a rigid solid resting on rock does not topple sideways. This is how a caprock traps an oil pocket. A loose rock or block still sinks: the cells at its edge have no support, go down, and the block crumbles from the edges.
 
-### Vida e fósseis
+### Life and fossils
 
-- **Sementes** pousadas na terra ou na areia germinam se tiverem céu livre acima (vácuo ou ar) e temperatura amena (275–320 K). Na terra viram plantas de até 14 células, que crescem para cima, às vezes tortas e com galhos; na areia, plantas pequenas, de 2 a 4. Debaixo d'água ficam dormentes.
-- **Plantas se apoiam no chão.** Uma planta fica presa se encosta num sólido que não é planta, ou numa planta presa: a árvore se sustenta pelo pé do tronco, e o galho pela árvore. Se perder essa ligação (por exemplo, se a terra embaixo for apagada), ela cai como um sólido.
-- **Planta enterrada** (com pelo menos 3 camadas por cima) vira **petróleo** se estiver morna (320–450 K) e **carvão** se estiver mais quente.
-- **Carvão** enterrado acima de 1.000 K vira **grafite**.
-- **Carvão ou grafite** muito fundo (15 camadas) e quente (1.200 K) vira **diamante**. Diamante raso e quente demais (1.900 K) volta a ser grafite, como na natureza.
+- **Seeds** resting on dirt or sand germinate if they have open sky above (vacuum or air) and a mild temperature (275–320 K). On dirt they become plants of up to 14 cells, which grow upwards, sometimes crooked and with branches; on sand, small plants, 2 to 4 cells. Underwater they stay dormant.
+- **Plants are held up by the ground.** A plant is anchored if it touches a solid that is not a plant, or an anchored plant: the tree is held up by the foot of its trunk, and the branch by the tree. If it loses that connection (for example, if the dirt below is erased), it falls like a solid.
+- **A buried plant** (with at least 3 layers above it) turns into **oil** if it is warm (320–450 K) and into **coal** if it is hotter.
+- **Coal** buried above 1,000 K turns into **graphite**.
+- **Coal or graphite** that is very deep (15 layers) and hot (1,200 K) turns into **diamond**. Shallow, overheated diamond (1,900 K) goes back to graphite, as in nature.
 
-As transformações levam alguns segundos: cada uma tem uma chance pequena por tick.
+The transformations take a few seconds: each one has a small chance per tick.
 
-### Fogo
+### Fire
 
-O fogo não é um elemento: é a **combustão** de materiais inflamáveis quando passam da temperatura de ignição e há **oxigênio** por perto (a até 3 células: a atmosfera é feita de partículas espalhadas, cada uma representando o gás em volta dela). Nitrogênio e gás carbônico não alimentam o fogo.
+Fire is not an element: it is the **combustion** of flammable materials when they go above their ignition temperature and there is **oxygen** nearby (within 3 cells: the atmosphere is made of scattered particles, each representing the gas around it). Nitrogen and carbon dioxide do not feed fire.
 
-| Combustível | Ignição | Vira |
+| Fuel | Ignition | Becomes |
 |---|---|---|
-| Planta, Semente | 520 K | gás carbônico ou vapor d'água |
-| Petróleo (líquido ou vapor) | 480 K | gás carbônico ou vapor d'água |
-| Carvão | 700 K | gás carbônico |
-| Grafite, Diamante | 1.000 K | gás carbônico |
+| Plant, Seed | 520 K | carbon dioxide or water vapor |
+| Oil (liquid or vapor) | 480 K | carbon dioxide or water vapor |
+| Coal | 700 K | carbon dioxide |
+| Graphite, Diamond | 1,000 K | carbon dioxide |
 
-O combustível vira gás na temperatura de uma chama (~1.700 K), que brilha em laranja e amarelo, e **aquece os vizinhos**, que podem pegar fogo também. É assim que o incêndio corre por uma floresta contínua (o capim e as copas encostadas ligam as árvores), mas não pula vãos. Cada queima pode gastar uma partícula de oxigênio: num espaço fechado, o fogo se apaga quando o oxigênio acaba.
+The fuel becomes gas at the temperature of a flame (~1,700 K), which glows orange and yellow, and **heats its neighbors**, which may catch fire too. This is how a fire runs through a continuous forest (the grass and touching crowns connect the trees), but does not jump gaps. Each burn may use up one oxygen particle: in a closed space, the fire goes out when the oxygen runs out.
 
-**Fotossíntese:** gás carbônico encostado numa planta viva vira oxigênio. O carbono não sai separado: como na fotossíntese real, vira o corpo da planta, que ganha crescimento. Isso fecha o ciclo: o fogo gasta planta e oxigênio e produz gás carbônico, e as plantas devolvem o oxigênio e crescem de novo. Para acender, use a ferramenta de esquentar (`E`) ou encoste lava.
+**Photosynthesis:** carbon dioxide touching a living plant turns into oxygen. The carbon does not come out separately: as in real photosynthesis, it becomes the body of the plant, which gains growth. This closes the cycle: fire uses up plants and oxygen and produces carbon dioxide, and plants give the oxygen back and grow again. To start a fire, use the heating tool (`E`) or bring lava into contact.
 
-### Atmosfera
+### Atmosphere
 
-O gás se agita com a temperatura e é puxado pela gravidade. Num planeta pequeno, a agitação vence, o gás se espalha e escapa pela borda do mundo; num planeta grande, a gravidade vence e a atmosfera fica. É a mesma ideia da fuga de Jeans, que explica por que a Lua não tem atmosfera e a Terra tem. O vapor d'água segue a mesma regra, então planetas pequenos também perdem a água que evapora.
+Gas is agitated by temperature and pulled by gravity. On a small planet, agitation wins, and the gas spreads out and escapes through the edge of the world; on a large planet, gravity wins and the atmosphere stays. It is the same idea as Jeans escape, which explains why the Moon has no atmosphere and Earth does. Water vapor follows the same rule, so small planets also lose the water that evaporates.
 
-Gases quase não irradiam calor, e a superfície irradia através deles: a atmosfera não congela exposta ao espaço.
+Gases barely radiate heat, and the surface radiates through them: the atmosphere does not freeze when exposed to space.
 
-O ar é uma mistura de **nitrogênio** (~78%) e **oxigênio** (~21%). O oxigênio é ~14% mais denso, mas, como na atmosfera real, a turbulência mantém os dois misturados: na agitação, um gás pode trocar de lugar com outro (`GAS_MIX`), e gases só se separam por densidade se a diferença passar de 20% (`GAS_STRATIFY`). O gás carbônico, ~50% mais denso, tende a descer quando o ar está parado, mas a agitação também o mistura.
+Air is a mixture of **nitrogen** (~78%) and **oxygen** (~21%). Oxygen is ~14% denser but, as in the real atmosphere, turbulence keeps the two mixed: when agitated, a gas can swap places with another (`GAS_MIX`), and gases only separate by density if the difference exceeds 20% (`GAS_STRATIFY`). Carbon dioxide, ~50% denser, tends to descend when the air is still, but agitation mixes it too.
 
-### Ilhas
+### Islands
 
-O manto de basalto pode ter relevo (os sólidos rígidos não escorrem até ficar planos, só tombam até ~45°). Se o oceano não cobre tudo, as partes altas viram continentes e ilhas.
+The basalt mantle can have relief (rigid solids do not flow until flat, they only topple down to ~45°). If the ocean does not cover everything, the high parts become continents and islands.
 
-### O planeta de exemplo
+### The sample planet
 
-`planets.py` monta o planeta da imagem do topo. O núcleo começa a uma temperatura só, e é a pressão que decide onde o ferro fica sólido: o resultado é um núcleo interno sólido e um externo líquido. A temperatura inicial de cada célula leva em conta a pressão, então o planeta já nasce em equilíbrio: ele não derrete nem congela de repente no primeiro tick.
+`planets.py` builds the planet in the image at the top. The core starts at a single temperature, and pressure decides where the iron is solid: the result is a solid inner core and a liquid outer one. The initial temperature of each cell takes pressure into account, so the planet is born in equilibrium: it does not suddenly melt or freeze on the first tick.
 
-## Como funciona
+## How it works
 
-### Gravidade
+### Gravity
 
-A força sobre a partícula `i` é a soma da atração de todas as outras, mais fraca com a distância:
+The force on particle `i` is the sum of the pull of all the others, weaker with distance:
 
 ```
 F_i = Σ_{j≠i} m_j · (p_j − p_i) / |p_j − p_i|^(FALLOFF+1)
 ```
 
-Ou seja, a intensidade é `m_j / r^FALLOFF`, na direção de `j`. A massa é a densidade do material no estado atual.
+That is, the magnitude is `m_j / r^FALLOFF`, in the direction of `j`. The mass is the density of the material in its current state.
 
-- `FALLOFF = 1` (padrão) é a gravidade de um mundo 2D. Aglomerados distantes viram planetas separados.
-- `FALLOFF = -1` reproduz a soma simples `Σ (p_j − p_i)` do primeiro protótipo. Ela puxa tudo para o centro de massa e forma um único planeta.
+- `FALLOFF = 1` (default) is the gravity of a 2D world. Distant clusters become separate planets.
+- `FALLOFF = -1` reproduces the plain sum `Σ (p_j − p_i)` of the first prototype. It pulls everything towards the center of mass and forms a single planet.
 
-Calcular par a par custaria O(n²). Como a soma é uma convolução da grade de massas com um núcleo fixo, ela é feita com **FFT**. O resultado é exatamente igual à soma direta (há um teste que confere isso). A FFT também dá o potencial gravitacional, usado para mover primeiro quem está mais "no fundo" e para calcular o calor da queda.
+Computing this pair by pair would cost O(n²). Since the sum is a convolution of the mass grid with a fixed kernel, it is done with an **FFT**. The result is exactly equal to the direct sum (there is a test that checks this). The FFT also gives the gravitational potential, used to move whatever is "deepest" first and to compute the heat of falling.
 
-A força define só a **direção**. A **velocidade** vem do material e do estado. Líquidos ficam mais fluidos quando esquentam e gases ficam mais agitados.
+The force only sets the **direction**. The **speed** comes from the material and the state. Liquids get more fluid when they heat up and gases get more agitated.
 
-### Calor
+### Heat
 
-Cada célula guarda sua **energia térmica**. A temperatura e o estado saem dela:
+Each cell stores its **thermal energy**. The temperature and state are derived from it:
 
 ```
-sólido ── fusão (T parada, absorve L_f) ── líquido ── ebulição (T parada, absorve L_v) ── gás
+solid ── melting (T constant, absorbs L_f) ── liquid ── boiling (T constant, absorbs L_v) ── gas
 ```
 
-- **Calor latente:** o gelo fica a 273 K enquanto derrete e só vira água depois de absorver todo o calor de fusão. O congelamento faz o caminho inverso. Por isso gelo e água, ou água e vapor, convivem.
-- **Capacidade térmica por material:** a água esquenta devagar e o ferro esquenta rápido.
-- **Difusão:** vizinhas trocam calor. O vácuo não conduz.
-- **Irradiação:** quem toca o vácuo troca calor com o espaço pela lei de Stefan–Boltzmann (∝ T⁴ − T_espaço⁴). Lava forma crosta rápido e gelo quase não perde calor.
-- **Calor radioativo:** rochas geram um pouco de calor o tempo todo, como o urânio, o tório e o potássio da crosta terrestre. Como na Terra, ele repõe menos da metade do calor que o planeta perde: os planetas esfriam devagar, e os pequenos esfriam primeiro. No planeta de exemplo, o núcleo externo leva ~45 minutos de jogo para solidificar.
-- **Rocha é isolante:** a rocha sólida conduz muito pouco calor (no jogo, o ferro conduz ~16x melhor; na vida real, ~40x). Areia seca e terra também são isolantes.
-- **Convecção:** a lava conduz calor muito mais rápido que a rocha sólida, imitando a circulação da rocha derretida. Isso regula o interior perto do ponto de fusão: quando ele derrete, o calor sobe mais rápido e a lava volta a solidificar.
-- **Calor da queda:** a energia potencial de quem cai vira calor, e quem sobe esfria. Uma nuvem de poeira que desaba forma um planeta quente.
-- **Pressão:** quanto mais fundo (camadas de matéria até o vácuo), mais altos os pontos de fusão e ebulição. Como na Terra, a fusão da rocha sobe mais rápido com a pressão (3% por camada) que a do ferro (1,2%). Por isso um núcleo de ferro quente fica líquido por fora e sólido no centro, sob um manto sólido, como o núcleo interno e o externo da Terra. A água do fundo do oceano ferve acima de 373 K.
+- **Latent heat:** ice stays at 273 K while it melts and only becomes water after absorbing all the heat of fusion. Freezing goes the opposite way. That is why ice and water, or water and steam, coexist.
+- **Heat capacity per material:** water heats up slowly and iron heats up fast.
+- **Diffusion:** neighbors exchange heat. The vacuum does not conduct.
+- **Radiation:** whatever touches the vacuum exchanges heat with space by the Stefan–Boltzmann law (∝ T⁴ − T_space⁴). Lava forms a crust quickly and ice barely loses heat.
+- **Radioactive heat:** rocks generate a little heat all the time, like the uranium, thorium and potassium in Earth's crust. As on Earth, it replaces less than half of the heat the planet loses: planets cool slowly, and small ones cool first. On the sample planet, the outer core takes ~45 minutes of play to solidify.
+- **Rock is an insulator:** solid rock conducts very little heat (in the game, iron conducts ~16x better; in real life, ~40x). Dry sand and dirt are insulators too.
+- **Convection:** lava conducts heat much faster than solid rock, mimicking the circulation of molten rock. This regulates the interior near the melting point: when it melts, heat rises faster and the lava solidifies again.
+- **Heat of falling:** the potential energy of whatever falls turns into heat, and whatever rises cools down. A collapsing dust cloud forms a hot planet.
+- **Pressure:** the deeper (layers of matter up to the vacuum), the higher the melting and boiling points. As on Earth, the melting point of rock rises faster with pressure (3% per layer) than that of iron (1.2%). That is why a hot iron core is liquid on the outside and solid at the center, under a solid mantle, like Earth's inner and outer cores. Water at the bottom of the ocean boils above 373 K.
 
-Num planeta grande, o resultado é um equilíbrio: núcleo de ferro quente mas sólido e manto quente que só derrete onde há calor de sobra. A lava, menos densa, sobe como na vida real (é assim que nascem os vulcões), mas esfria e solidifica perto da superfície.
+On a large planet, the result is an equilibrium: a hot but solid iron core and a hot mantle that only melts where there is heat to spare. Lava, being less dense, rises as in real life (this is how volcanoes are born), but cools and solidifies near the surface.
 
-A temperatura do espaço começa em 3 K, como no espaço real, e pode ser ajustada com `[` e `]`. Ela faz o papel de um Sol: com 3 K a superfície dos planetas congela; com ~260 K (perto da temperatura de equilíbrio da Terra iluminada pelo Sol) os oceanos ficam líquidos e as plantas crescem.
+The temperature of space starts at 3 K, as in real space, and can be adjusted with `[` and `]`. It plays the role of a Sun: at 3 K the surface of planets freezes; at ~260 K (close to the equilibrium temperature of the Earth lit by the Sun) the oceans stay liquid and plants grow.
 
-### Desempenho
+### Performance
 
-A parte cara da simulação é o laço em Python que move as partículas uma a uma. O que o deixa rápido:
+The expensive part of the simulation is the Python loop that moves the particles one by one. What makes it fast:
 
-- **Pula partículas presas.** A cada tick o jogo calcula de uma vez, com NumPy, quais partículas não têm nenhum vizinho vazio ou atravessável numa direção para onde poderiam ir. Essas partículas são puladas: no interior de um planeta, isso vale para quase todas. Quando uma partícula sai do lugar, as vizinhas são "acordadas" no mesmo tick, para que um bloco caindo continue caindo inteiro. Dá para desligar com `SKIP_STUCK = False` (há testes que comparam os dois modos).
-- **Estruturas nativas do Python no laço.** A grade ganha uma borda de "parede" e é achatada (cada célula vira um índice), material e estado ficam em `bytearray`, e energia e temperatura não são trocadas a cada passo: o laço só registra de onde veio cada célula, e no fim os arrays são reordenados de uma vez com NumPy.
-- **Só onde há matéria.** Gravidade, pressão, calor e estados só fazem conta no retângulo que contém a matéria densa. O gás rarefeito longe dos planetas sente a gravidade pela aproximação de monopolo (o planeta inteiro como um ponto no centro de massa) e mantém a temperatura que tinha. Com isso, o custo acompanha o tamanho dos planetas, não o da grade.
-- **O que muda devagar não é recalculado todo tick.** A gravidade é recalculada a cada 3 ticks e a pressão a cada 4. Cada partícula lembra onde estava quando o campo foi calculado e desconta a própria atração daquele lugar, para não ser puxada de volta pela própria "sombra".
-- **Parte do gás por tick.** A cada tick, só 35% das partículas de gás (sorteadas) se movem. A forma da atmosfera não depende da velocidade, só da disputa entre agitação e gravidade.
+- **It skips stuck particles.** Every tick the game computes all at once, with NumPy, which particles have no empty or passable neighbor in a direction they could go. These particles are skipped: inside a planet, that is almost all of them. When a particle moves away, its neighbors are "woken up" in the same tick, so that a falling block keeps falling as a whole. It can be turned off with `SKIP_STUCK = False` (there are tests comparing the two modes).
+- **Native Python structures in the loop.** The grid gets a "wall" border and is flattened (each cell becomes an index), material and state live in `bytearray`, and energy and temperature are not swapped at every step: the loop only records where each cell came from, and at the end the arrays are reordered all at once with NumPy.
+- **Only where there is matter.** Gravity, pressure, heat and states are only computed in the rectangle containing the dense matter. The rarefied gas far from the planets feels gravity through the monopole approximation (the whole planet as a point at the center of mass) and keeps the temperature it had. This way, the cost follows the size of the planets, not that of the grid.
+- **What changes slowly is not recomputed every tick.** Gravity is recomputed every 3 ticks and pressure every 4. Each particle remembers where it was when the field was computed and subtracts its own pull at that place, so that it is not pulled back by its own "shadow".
+- **Part of the gas per tick.** Every tick, only 35% of the gas particles (picked at random) move. The shape of the atmosphere does not depend on speed, only on the contest between agitation and gravity.
 
-Para medir, há um benchmark com quatro cenários (planeta equilibrado, nuvem de poeira desabando, planeta grande e o planeta de exemplo):
+To measure it, there is a benchmark with four scenarios (balanced planet, collapsing dust cloud, big planet and the sample planet):
 
 ```bash
 python scripts/benchmark.py
 ```
 
-O custo cresce com o número de partículas. Os casos mais pesados são o planeta de exemplo (~30 mil partículas; o tamanho dele é `EARTH_SIZE` em `planets.py`) e uma nuvem de poeira espalhada pela tela inteira, com milhares de partículas caindo ao mesmo tempo.
+The cost grows with the number of particles. The heaviest cases are the sample planet (~30 thousand particles; its size is `EARTH_SIZE` in `planets.py`) and a dust cloud spread over the whole screen, with thousands of particles falling at the same time.
 
-Os parâmetros ficam no topo de `simulation.py` (gravidade, calor, gás, química e biologia) e em `particles.py` (materiais, incluindo calor radioativo e efeito da pressão de cada um).
+The parameters are at the top of `simulation.py` (gravity, heat, gas, chemistry and biology) and in `particles.py` (materials, including the radioactive heat and pressure effect of each one).
 
-## Testes
+## Tests
 
 ```bash
 python -m pytest tests
 ```
 
-## Capturas de tela
+## Screenshots
 
-As imagens do topo são geradas por um script, sem abrir janela:
+The images at the top are generated by a script, without opening a window:
 
 ```bash
-python scripts/screenshot.py screenshots 300 1 terra
+python scripts/screenshot.py screenshots 300 1 earth
 ```
 
-Os planetas disponíveis estão em `planets.py`: `terra` (o de exemplo), `normal` e `grande`.
+The available planets are in `planets.py`: `earth` (the sample one), `normal` and `big`.

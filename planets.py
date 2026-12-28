@@ -1,7 +1,7 @@
-"""Planetas prontos: o de exemplo, parecido com as camadas da Terra, e outros mais simples.
+"""Ready-made planets: the sample one, resembling Earth's layers, and simpler ones.
 
-Cada construtor recebe um World vazio e o preenche. O jogo usa `build` com a
-tecla P; os scripts de captura e de benchmark também.
+Each builder receives an empty World and fills it. The game uses `build` with the
+P key; the screenshot and benchmark scripts use it too.
 """
 import math
 
@@ -13,16 +13,16 @@ from particles import (
 )
 from simulation import World
 
-# Células onde árvores e sementes podem ser colocadas: vácuo ou atmosfera.
+# Cells where trees and seeds can be placed: vacuum or atmosphere.
 GAS_CELLS = (EMPTY, NITROGEN, OXYGEN, CO2)
 
 
-# ---- ferramentas ---------------------------------------------------------------
+# ---- tools ---------------------------------------------------------------------
 
 def fill(world: World, xs, ys, material: int, temp):
-    """Põe `material` nas células dadas (substituindo o que houver), na temperatura dada.
+    """Puts `material` in the given cells (replacing whatever is there), at the given temperature.
 
-    O estado e a energia são acertados depois, em `settle`, já com a pressão.
+    The state and energy are set later, in `settle`, with pressure already included.
     """
     xs, ys = np.asarray(xs), np.asarray(ys)
     world.cells[xs, ys] = material
@@ -32,11 +32,11 @@ def fill(world: World, xs, ys, material: int, temp):
 
 
 def settle(world: World):
-    """Acerta estado e energia de cada célula para a temperatura que ela tem,
-    considerando os pontos de fusão e ebulição subidos pela pressão.
+    """Sets the state and energy of each cell for the temperature it has, taking
+    into account the melting and boiling points raised by pressure.
 
-    Sem isso, o ferro do núcleo, pintado com os pontos de fusão da superfície,
-    nasceria todo líquido e mudaria de estado (e de temperatura) no primeiro tick.
+    Without this, the iron of the core, painted with the surface melting points,
+    would be born all liquid and change state (and temperature) on the first tick.
     """
     world.update_pressure()
     occ = world.cells != EMPTY
@@ -51,7 +51,7 @@ def settle(world: World):
 
 
 def _harmonics(rng, amplitude, ks=range(2, 7)):
-    """Ondulação suave em volta do planeta: soma de ondas com fases aleatórias."""
+    """Smooth undulation around the planet: sum of waves with random phases."""
     ks = np.array(list(ks))
     amps = rng.normal(0, 1, ks.size) / ks
     amps *= amplitude / np.abs(amps).sum()
@@ -61,11 +61,11 @@ def _harmonics(rng, amplitude, ks=range(2, 7)):
 
 
 def _land_arcs(angles, land):
-    """Trechos contínuos de terra (ângulo central, meia largura), do maior ao menor."""
+    """Continuous stretches of land (central angle, half width), from largest to smallest."""
     n = len(angles)
     if land.all() or not land.any():
         return [(0.0, np.pi)]
-    start = int(np.argmin(land))             # começa num trecho de mar
+    start = int(np.argmin(land))             # starts at a stretch of sea
     runs, length = [], 0
     for k in range(1, n + 1):
         i = (start + k) % n
@@ -82,35 +82,34 @@ def _land_arcs(angles, land):
 
 
 def _angle_in(theta, center, half_width):
-    """Se o ângulo está dentro do arco centrado em `center` (radianos)."""
+    """Whether the angle is inside the arc centered at `center` (radians)."""
     return np.abs((theta - center + np.pi) % (2 * np.pi) - np.pi) <= half_width
 
 
-# ---- planeta de exemplo: as camadas da Terra ---------------------------------------
+# ---- sample planet: Earth's layers -------------------------------------------------
 
-# Raio da superfície sólida, como fração da altura da grade. O custo da
-# simulação cresce com o tamanho do planeta (~30 mil partículas em 0,34).
+# Radius of the solid surface, as a fraction of the grid height. The cost of the
+# simulation grows with the size of the planet (~30 thousand particles at 0.34).
 EARTH_SIZE = 0.34
 
 
 def earth(world: World, seed: int = 1):
-    """Planeta parecido com os diagramas das camadas da Terra, com todos os elementos.
+    """Planet resembling the diagrams of Earth's layers, with every element.
 
-    De dentro para fora: núcleo interno de ferro sólido e núcleo externo de
-    ferro líquido (a pressão decide qual parte fica sólida), manto de basalto
-    com diamantes no fundo, crosta continental (solo, areia e embasamento de
-    basalto, com carvão, grafite e um bolsão de petróleo preso), crosta
-    oceânica sob um oceano de água salgada, uma ilha vulcânica com lava, um
-    lago de água doce, um deserto com vidro, uma salina, uma geleira no pico
-    mais alto, florestas e uma atmosfera.
+    From the inside out: solid iron inner core and liquid iron outer core (pressure
+    decides which part is solid), basalt mantle with diamonds at the bottom,
+    continental crust (soil, sand and basalt basement, with coal, graphite and a
+    trapped oil pocket), oceanic crust under a saltwater ocean, a volcanic island
+    with lava, a freshwater lake, a desert with glass, a salt flat, a glacier on the
+    highest peak, forests and an atmosphere.
     """
     rng = np.random.default_rng(seed)
     w, h = world.width, world.height
     cx, cy = w / 2, h / 2
-    R = EARTH_SIZE * h               # raio médio da superfície sólida
-    outer_core_r = 0.55 * R         # o núcleo interno sai da pressão (ver settle)
-    crust = 7.0                      # espessura da crosta (células)
-    sea = R + 1.0                    # nível do mar
+    R = EARTH_SIZE * h               # mean radius of the solid surface
+    outer_core_r = 0.55 * R         # the inner core comes from the pressure (see settle)
+    crust = 7.0                      # thickness of the crust (cells)
+    sea = R + 1.0                    # sea level
     atmosphere = R + 0.09 * h
 
     xs, ys = np.meshgrid(np.arange(w), np.arange(h), indexing="ij")
@@ -118,19 +117,19 @@ def earth(world: World, seed: int = 1):
     r = np.hypot(dx, dy)
     theta = np.arctan2(dy, dx)
 
-    # Relevo: continentes onde a superfície passa do nível do mar.
+    # Relief: continents where the surface rises above sea level.
     waves = _harmonics(rng, 6.0)
     relief = waves(theta.ravel()).reshape(r.shape)
     angles = np.linspace(-np.pi, np.pi, 720, endpoint=False)
     profile = waves(angles)
     arcs = _land_arcs(angles, profile > sea - R + 0.5)
     (main_at, main_half), (other_at, other_half) = arcs[0], arcs[min(1, len(arcs) - 1)]
-    # Ilha vulcânica: um cone estreito no meio do oceano mais fundo.
+    # Volcanic island: a narrow cone in the middle of the deepest ocean.
     volcano_at = angles[np.argmin(profile)]
     cone = np.clip(1 - np.abs((theta - volcano_at + np.pi) % (2 * np.pi) - np.pi) / 0.09, 0, 1)
     relief = np.maximum(relief, -6 + 9.5 * cone)
-    # No maior continente: deserto de um lado, floresta e um lago do outro, e a
-    # geleira no ponto mais alto. No segundo: salina e petróleo.
+    # On the largest continent: desert on one side, forest and a lake on the other,
+    # and the glacier at the highest point. On the second: salt flat and oil.
     desert_at, desert_half = main_at - main_half * 0.6, main_half * 0.3
     lake_at = main_at + main_half * 0.55
     lake = _angle_in(theta, lake_at, min(0.07, main_half * 0.2))
@@ -140,57 +139,57 @@ def earth(world: World, seed: int = 1):
     surface = R + relief
 
     continent = surface > sea
-    depth = surface - r              # profundidade abaixo da superfície local
+    depth = surface - r              # depth below the local surface
 
-    # Temperatura: núcleo a uma temperatura só, manto esfriando até a base da
-    # crosta e a crosta esfriando até a superfície.
+    # Temperature: core at a single temperature, mantle cooling down to the base of
+    # the crust and crust cooling down to the surface.
     mantle_top = R - crust - 3
-    # A base do manto é um pouco mais fria que o núcleo (como a camada limite
-    # entre os dois na Terra): fica abaixo da fusão do basalto naquela pressão.
+    # The base of the mantle is slightly colder than the core (like the boundary layer
+    # between the two on Earth): it stays below the melting point of basalt at that pressure.
     core_temp, mantle_base, mantle_temp, surface_temp = 3150.0, 2950.0, 1500.0, 290.0
     temp = np.where(
         r < outer_core_r, core_temp,
         np.where(r < mantle_top,
                  mantle_temp + (mantle_base - mantle_temp)
                  * np.clip((mantle_top - r) / (mantle_top - outer_core_r), 0, 1) ** 0.8,
-                 # Na crosta a temperatura sobe devagar perto da superfície e
-                 # rápido perto da base, como na crosta real.
+                 # In the crust the temperature rises slowly near the surface and
+                 # quickly near the base, as in the real crust.
                  surface_temp + (mantle_temp - surface_temp)
                  * np.clip(depth / (crust + 3), 0, 1) ** 3))
 
     solid = r <= surface
     layer = np.full(r.shape, EMPTY, dtype=np.uint8)
     layer[solid & (r < outer_core_r)] = IRON
-    layer[solid & (r >= outer_core_r)] = BASALT          # manto e base da crosta
+    layer[solid & (r >= outer_core_r)] = BASALT          # mantle and base of the crust
 
-    # Crosta continental: solo por cima, areia, embasamento de basalto.
+    # Continental crust: soil on top, sand, basalt basement.
     land = continent & solid
     desert = land & _angle_in(theta, desert_at, desert_half)
     forest = land & ~desert
     layer[land & (depth < 5)] = SAND
     layer[forest & (depth < 2)] = DIRT
-    # Crosta oceânica: basalto com uma camada fina de sedimento.
+    # Oceanic crust: basalt with a thin layer of sediment.
     layer[solid & ~continent & (depth < 1)] = SAND
 
-    # Ilha vulcânica: rocha vulcânica por cima e lava no conduto.
+    # Volcanic island: volcanic rock on top and lava in the vent.
     island = cone > 0.3
     layer[solid & island & (depth < 2)] = OBSIDIAN
     vent = island & (cone > 0.85) & (depth >= 1.5) & (depth < 9) & solid
     layer[vent] = BASALT
-    temp = np.where(vent, 2100.0, temp)          # acima da fusão, mesmo sob pressão
+    temp = np.where(vent, 2100.0, temp)          # above melting, even under pressure
 
-    # Depósitos na crosta continental.
+    # Deposits in the continental crust.
     coal = forest & _angle_in(theta, main_at + main_half * 0.1, main_half * 0.3) \
         & (depth >= 5) & (depth < 6.5)
-    layer[coal] = COAL                                    # floresta antiga soterrada
-    # Petróleo num domo do embasamento: o basalto sobe até perto da superfície
-    # e o bolsão fica dentro dele, coberto e cercado por rocha firme.
+    layer[coal] = COAL                                    # ancient buried forest
+    # Oil in a dome of the basement: the basalt rises close to the surface and the
+    # pocket sits inside it, covered and surrounded by firm rock.
     dome = land & _angle_in(theta, other_at - other_half * 0.3, other_half * 0.45) \
         & (depth >= 2) & (depth < crust + 2)
     layer[dome] = BASALT
-    # O bolsão é um retângulo alinhado à grade: assim o teto e as paredes têm
-    # rocha dos dois lados em qualquer direção da gravidade (ver "arco" em
-    # simulation.py) e o petróleo fica preso.
+    # The pocket is a rectangle aligned with the grid: this way the roof and walls have
+    # rock on both sides for any direction of gravity (see "arch" in simulation.py)
+    # and the oil stays trapped.
     oil_at = other_at - other_half * 0.3
     oil_r = R + float(waves(np.array([oil_at]))[0]) - 5.5
     ox, oy = int(cx + oil_r * math.cos(oil_at)), int(cy + oil_r * math.sin(oil_at))
@@ -202,24 +201,24 @@ def earth(world: World, seed: int = 1):
         & (depth >= 9) & (depth < 11)
     layer[graphite] = GRAPHITE
     glass = desert & (depth < 1) & (rng.random(r.shape) < 0.08)
-    layer[glass] = GLASS                                  # areia fundida por raios
+    layer[glass] = GLASS                                  # sand fused by lightning
     salt_flat = land & _angle_in(theta, other_at + other_half * 0.45, other_half * 0.25) \
         & (depth < 1.2) & ~_angle_in(theta, lake_at, 0.3)
     layer[salt_flat] = SALT
-    # Diamantes no fundo do manto.
+    # Diamonds at the bottom of the mantle.
     diamond_at = rng.uniform(-np.pi, np.pi)
     diamonds = (_angle_in(theta, diamond_at, 0.08) & (r > outer_core_r + 4)
                 & (r < outer_core_r + 9) & (rng.random(r.shape) < 0.35))
     layer[diamonds] = DIAMOND
 
-    # Água: oceano salgado nas bacias, lago de água doce no continente.
+    # Water: salty ocean in the basins, freshwater lake on the continent.
     lake_water = lake & ~solid & (r <= R + relief + 3.5)
     ocean = ~solid & ~continent & (r <= sea) & ~lake
     layer[ocean] = BRINE
     layer[lake_water] = WATER
     temp = np.where(ocean | lake_water, 284.0, temp)
 
-    # Geleira no pico mais alto.
+    # Glacier on the highest peak.
     peak = _angle_in(theta, peak_at, 0.05)
     glacier = peak & ~solid & (r <= surface + 2.5)
     layer[glacier] = WATER
@@ -230,8 +229,8 @@ def earth(world: World, seed: int = 1):
         mask = layer == material
         fill(world, xs[mask], ys[mask], int(material), temp[mask])
 
-    # Atmosfera: mais densa embaixo, rarefeita em cima. Como o ar real, ~78%
-    # nitrogênio e ~21% oxigênio, com um pouco de gás carbônico e vapor.
+    # Atmosphere: denser below, rarefied above. Like real air, ~78% nitrogen and
+    # ~21% oxygen, with a little carbon dioxide and steam.
     top = np.maximum(surface, sea)
     above = (world.cells == EMPTY) & (r > top) & (r < atmosphere)
     height = r - top
@@ -240,7 +239,7 @@ def earth(world: World, seed: int = 1):
     oxygen = air & (rng.random(r.shape) < 0.21 / 0.99)
     fill(world, xs[air & ~oxygen], ys[air & ~oxygen], NITROGEN, air_temp[air & ~oxygen])
     fill(world, xs[oxygen], ys[oxygen], OXYGEN, air_temp[oxygen])
-    # Um pouco de gás carbônico misturado ao ar perto da superfície.
+    # A little carbon dioxide mixed into the air near the surface.
     co2 = air & (height < 8) & (rng.random(r.shape) < 0.04)
     fill(world, xs[co2], ys[co2], CO2, 280.0)
     vapor = (world.cells == EMPTY) & (r > top) & (height < 6) & (rng.random(r.shape) < 0.03)
@@ -252,10 +251,10 @@ def earth(world: World, seed: int = 1):
 
 
 def _plant_forests(world: World, rng, soil, cx, cy):
-    """Capim, árvores (troncos para cima, contra a gravidade) e sementes sobre o solo.
+    """Grass, trees (trunks growing up, against gravity) and seeds on the soil.
 
-    O capim cobre quase todo o solo e as copas das árvores se encostam: a
-    floresta é contínua, então um incêndio consegue correr por ela.
+    Grass covers almost all of the soil and the tree crowns touch each other: the
+    forest is continuous, so a fire can run through it.
     """
     xs, ys = np.nonzero(soil & (world.cells == DIRT))
     grass = []
@@ -282,7 +281,7 @@ def _plant_forests(world: World, rng, soil, cx, cy):
             trunk.append((px, py))
         if not trunk:
             continue
-        # Copa: alguns galhos em volta da ponta do tronco.
+        # Crown: a few branches around the tip of the trunk.
         tx, ty = trunk[-1]
         crown = [(tx + ox, ty + oy) for ox in range(-2, 3) for oy in range(-2, 3)
                  if ox * ox + oy * oy <= 5 and rng.random() < 0.6]
@@ -296,7 +295,7 @@ def _plant_forests(world: World, rng, soil, cx, cy):
     if grass:
         px, py = zip(*grass)
         fill(world, px, py, PLANT, 290.0)
-    # Sementes logo acima do capim (o solo já está quase todo coberto).
+    # Seeds just above the grass (the soil is already almost fully covered).
     seeds = soil & (rng.random(soil.shape) < 0.05)
     sx, sy = np.nonzero(seeds)
     for x, y in zip(sx.tolist(), sy.tolist()):
@@ -310,11 +309,11 @@ def _plant_forests(world: World, rng, soil, cx, cy):
     settle(world)
 
 
-# ---- planetas simples em camadas ------------------------------------------------------
+# ---- simple layered planets -----------------------------------------------------------
 
 def layered(world: World, layers, r_solid, seed: int = 1, core_temp=2900.0,
             temp_noise=0.12, mixing=1.8, surface_temp=290.0):
-    """Camadas concêntricas onduladas: (material, raio externo, densidade, ondulação)."""
+    """Wavy concentric layers: (material, outer radius, density, undulation)."""
     rng = np.random.default_rng(seed)
     cx, cy = world.width // 2, world.height // 2
     shapes = [_harmonics(rng, b, range(2, 8)) for *_, b in layers]
@@ -339,7 +338,7 @@ def layered(world: World, layers, r_solid, seed: int = 1, core_temp=2900.0,
 
 
 def _scaled(world, radii):
-    """Raios pensados para uma grade de 150 células de altura, escalados para esta."""
+    """Radii designed for a grid 150 cells high, scaled to this one."""
     return world.height / 150 * np.asarray(radii, dtype=float)
 
 
@@ -357,17 +356,17 @@ def big(world: World, seed: int = 1):
                            (WATER, r[4], 0.9, 0.09)], r[3], seed)
 
 
-# Nome -> (construtor, temperatura do espaço em K). A temperatura do espaço faz o
-# papel do Sol: com 3 K a superfície congela.
+# Name -> (builder, space temperature in K). The space temperature plays the role of
+# the Sun: at 3 K the surface freezes.
 PLANETS = {
-    "terra": (earth, 260.0),
+    "earth": (earth, 260.0),
     "normal": (normal, 3.0),
-    "grande": (big, 3.0),
+    "big": (big, 3.0),
 }
 
 
 def build(name: str, width: int, height: int, seed: int = 1) -> World:
-    """Cria um World com o planeta pedido, já com a temperatura do espaço certa."""
+    """Creates a World with the requested planet, with the right space temperature."""
     builder, space = PLANETS[name]
     world = World(width, height, seed=seed, space_temp=space)
     builder(world, seed)
