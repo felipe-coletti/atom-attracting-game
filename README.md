@@ -38,7 +38,7 @@ The palette's **Air** is not a material: it is a brush that paints the real mixt
 
 The brush temperature sets the state the element is created in: water at 250 K becomes ice, basalt at 1600 K becomes lava, and so on. The color of each element in the palette is that of the state it will be created in. The bottom bar also shows, for the cell under the cursor, the material, the state, the temperature (K and °C), the melting point already adjusted for pressure and the depth, as well as the temperature of space.
 
-The grid has 360 × 270 cells, drawn at 3 px each. The window can be resized: the game scales to fit it, and it starts smaller on screens where it would not fit.
+The grid has 360 × 270 cells, drawn at 3 px each. On screens where the window would not fit, it opens smaller and the game scales to it.
 
 ## Materials
 

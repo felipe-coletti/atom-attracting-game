@@ -240,7 +240,8 @@ def present(window, canvas, view: pygame.Rect):
 
 def main():
     pygame.init()
-    pygame.display.set_mode(initial_window_size(), pygame.RESIZABLE)
+    # Fixed size (not RESIZABLE): tiling window managers let such windows float.
+    pygame.display.set_mode(initial_window_size())
     canvas = pygame.Surface(CANVAS_SIZE).convert()
     pygame.display.set_caption("Atom Attracting Game")
     font = pygame.font.Font(None, 20)
