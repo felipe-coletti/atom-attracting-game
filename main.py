@@ -1,4 +1,6 @@
 """Atom Attracting Game: a Falling Sand where the earth isn't flat."""
+import os
+
 import numpy as np
 import pygame
 
@@ -19,6 +21,7 @@ HUD_H = 2 * PALETTE_ROW_H + 3 * TEXT_ROW_H + 10
 CANVAS_SIZE = (GRID_W * CELL, GRID_H * CELL + HUD_H)  # the game is drawn at this size
 SCREEN_FRACTION = 0.9   # the initial window takes up at most this much of the screen
 FPS = 60
+ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
 HEAT_RATE = 40          # kelvin per frame with the heating/cooling tool
 SPACE_STEP = 10         # kelvin per press of [ or ]
 PAINT_STEP = 50         # kelvin per press of the arrow keys (Shift: 10x)
@@ -240,6 +243,7 @@ def present(window, canvas, view: pygame.Rect):
 
 def main():
     pygame.init()
+    pygame.display.set_icon(pygame.image.load(ICON))  # must come before set_mode
     # Fixed size (not RESIZABLE): tiling window managers let such windows float.
     pygame.display.set_mode(initial_window_size())
     canvas = pygame.Surface(CANVAS_SIZE).convert()
