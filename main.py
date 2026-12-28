@@ -1,4 +1,6 @@
 """Atom Attracting Game: um Falling Sand onde a terra não é plana."""
+import os
+
 import numpy as np
 import pygame
 
@@ -19,6 +21,7 @@ HUD_H = 2 * PALETTE_ROW_H + 3 * TEXT_ROW_H + 10
 CANVAS_SIZE = (GRID_W * CELL, GRID_H * CELL + HUD_H)  # o jogo é desenhado neste tamanho
 SCREEN_FRACTION = 0.9   # a janela inicial ocupa no máximo esta fração da tela
 FPS = 60
+ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
 HEAT_RATE = 40          # kelvin por frame com a ferramenta de esquentar/esfriar
 SPACE_STEP = 10         # kelvin por toque em [ ou ]
 PAINT_STEP = 50         # kelvin por toque nas setas (Shift: 10x)
@@ -240,6 +243,7 @@ def present(window, canvas, view: pygame.Rect):
 
 def main():
     pygame.init()
+    pygame.display.set_icon(pygame.image.load(ICON))  # precisa vir antes de set_mode
     # Tamanho fixo (sem RESIZABLE): gerenciadores em mosaico deixam essas janelas flutuarem.
     pygame.display.set_mode(initial_window_size())
     canvas = pygame.Surface(CANVAS_SIZE).convert()
