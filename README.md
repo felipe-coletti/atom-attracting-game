@@ -38,7 +38,7 @@ O **Ar** da paleta não é um material: é um pincel que pinta a mistura real de
 
 A temperatura do pincel define o estado em que o elemento nasce: água a 250 K vira gelo, basalto a 1600 K vira lava, e assim por diante. A cor de cada elemento na paleta é a do estado em que ele vai nascer. A barra inferior também mostra, para a célula sob o cursor, o material, o estado, a temperatura (K e °C), o ponto de fusão já ajustado pela pressão e a profundidade, além da temperatura do espaço.
 
-A grade tem 360 × 270 células, desenhadas com 3 px cada.
+A grade tem 360 × 270 células, desenhadas com 3 px cada. Em telas onde a janela não caberia, ela abre menor e o jogo se ajusta a ela.
 
 ## Materiais
 
