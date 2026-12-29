@@ -16,11 +16,11 @@ W, H = 360, 270
 
 @pytest.fixture(scope="module")
 def earth():
-    return planets.build("terra", W, H)
+    return planets.build("earth", W, H)
 
 
 def _at_radius(world, fraction):
-    """Uma célula a `fraction` do raio da superfície, à direita do centro."""
+    """A cell at `fraction` of the surface radius, to the right of the center."""
     r = planets.EARTH_SIZE * H * fraction
     return int(W / 2 + r), int(H / 2)
 
@@ -45,12 +45,12 @@ def test_earth_mantle_is_solid_basalt(earth):
 
 
 def test_earth_layers_and_deposits_survive_a_while():
-    w = planets.build("terra", W, H)
+    w = planets.build("earth", W, H)
     oil = int((w.cells == OIL).sum())
     for _ in range(150):
         w.step()
     center = W // 2, H // 2
     assert w.state[center] == SOLID
     assert w.state[_at_radius(w, 0.47)] == LIQUID
-    # O petróleo continua preso (pode até aumentar: planta enterrada vira petróleo).
+    # The oil stays trapped (it may even increase: buried plants turn into oil).
     assert (w.cells == OIL).sum() >= oil
