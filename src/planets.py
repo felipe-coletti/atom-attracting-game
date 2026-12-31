@@ -3,21 +3,44 @@
 Each builder receives an empty World and fills it. The game uses `build` with the
 P key; the screenshot and benchmark scripts use it too.
 """
+
 import math
 
 import numpy as np
 
 from particles import (
-    BASALT, BRINE, CO2, COAL, DIAMOND, DIRT, EMPTY, GLASS, GRAPHITE, IRON, OBSIDIAN, OIL,
-    NITROGEN, OXYGEN, PLANT, SALT, SAND, SEED, SOLID, WATER, energies_for, natural_states,
+    BASALT,
+    BRINE,
+    CO2,
+    COAL,
+    DIAMOND,
+    DIRT,
+    EMPTY,
+    GLASS,
+    GRAPHITE,
+    IRON,
+    NITROGEN,
+    OBSIDIAN,
+    OIL,
+    OXYGEN,
+    PLANT,
+    SALT,
+    SAND,
+    SEED,
+    SOLID,
+    WATER,
+    energies_for,
+    natural_states,
 )
-from simulation import World
+from world import World
+
 
 # Cells where trees and seeds can be placed: vacuum or atmosphere.
 GAS_CELLS = (EMPTY, NITROGEN, OXYGEN, CO2)
 
 
 # ---- tools ---------------------------------------------------------------------
+
 
 def fill(world: World, xs, ys, material: int, temp):
     """Puts `material` in the given cells (replacing whatever is there), at the given temperature.
@@ -56,8 +79,7 @@ def _harmonics(rng, amplitude, ks=range(2, 7)):
     amps = rng.normal(0, 1, ks.size) / ks
     amps *= amplitude / np.abs(amps).sum()
     phases = rng.uniform(0, 2 * np.pi, ks.size)
-    return lambda theta: np.sum(amps[:, None] * np.cos(ks[:, None] * np.atleast_1d(theta)
-                                                        + phases[:, None]), axis=0)
+    return lambda theta: np.sum(amps[:, None] * np.cos(ks[:, None] * np.atleast_1d(theta) + phases[:, None]), axis=0)
 
 
 def _land_arcs(angles, land):
@@ -65,7 +87,7 @@ def _land_arcs(angles, land):
     n = len(angles)
     if land.all() or not land.any():
         return [(0.0, np.pi)]
-    start = int(np.argmin(land))             # starts at a stretch of sea
+    start = int(np.argmin(land))  # starts at a stretch of sea
     runs, length = [], 0
     for k in range(1, n + 1):
         i = (start + k) % n
@@ -106,11 +128,11 @@ def earth(world: World, seed: int = 1):
     rng = np.random.default_rng(seed)
     w, h = world.width, world.height
     cx, cy = w / 2, h / 2
-    R = EARTH_SIZE * h               # mean radius of the solid surface
-    outer_core_r = 0.55 * R         # the inner core comes from the pressure (see settle)
-    crust = 7.0                      # thickness of the crust (cells)
-    sea = R + 1.0                    # sea level
-    atmosphere = R + 0.09 * h
+    radius = EARTH_SIZE * h  # mean radius of the solid surface
+    outer_core_r = 0.55 * radius  # the inner core comes from the pressure (see settle)
+    crust = 7.0  # thickness of the crust (cells)
+    sea = radius + 1.0  # sea level
+    atmosphere = radius + 0.09 * h
 
     xs, ys = np.meshgrid(np.arange(w), np.arange(h), indexing="ij")
     dx, dy = xs + 0.5 - cx, ys + 0.5 - cy
@@ -122,7 +144,7 @@ def earth(world: World, seed: int = 1):
     relief = waves(theta.ravel()).reshape(r.shape)
     angles = np.linspace(-np.pi, np.pi, 720, endpoint=False)
     profile = waves(angles)
-    arcs = _land_arcs(angles, profile > sea - R + 0.5)
+    arcs = _land_arcs(angles, profile > sea - radius + 0.5)
     (main_at, main_half), (other_at, other_half) = arcs[0], arcs[min(1, len(arcs) - 1)]
     # Volcanic island: a narrow cone in the middle of the deepest ocean.
     volcano_at = angles[np.argmin(profile)]
@@ -136,31 +158,34 @@ def earth(world: World, seed: int = 1):
     relief = np.where(lake, relief - 3.5, relief)
     in_main = np.abs((angles - main_at + np.pi) % (2 * np.pi) - np.pi) <= main_half
     peak_at = angles[np.argmax(np.where(in_main, profile, -np.inf))]
-    surface = R + relief
+    surface = radius + relief
 
     continent = surface > sea
-    depth = surface - r              # depth below the local surface
+    depth = surface - r  # depth below the local surface
 
     # Temperature: core at a single temperature, mantle cooling down to the base of
     # the crust and crust cooling down to the surface.
-    mantle_top = R - crust - 3
+    mantle_top = radius - crust - 3
     # The base of the mantle is slightly colder than the core (like the boundary layer
     # between the two on Earth): it stays below the melting point of basalt at that pressure.
     core_temp, mantle_base, mantle_temp, surface_temp = 3150.0, 2950.0, 1500.0, 290.0
     temp = np.where(
-        r < outer_core_r, core_temp,
-        np.where(r < mantle_top,
-                 mantle_temp + (mantle_base - mantle_temp)
-                 * np.clip((mantle_top - r) / (mantle_top - outer_core_r), 0, 1) ** 0.8,
-                 # In the crust the temperature rises slowly near the surface and
-                 # quickly near the base, as in the real crust.
-                 surface_temp + (mantle_temp - surface_temp)
-                 * np.clip(depth / (crust + 3), 0, 1) ** 3))
+        r < outer_core_r,
+        core_temp,
+        np.where(
+            r < mantle_top,
+            mantle_temp
+            + (mantle_base - mantle_temp) * np.clip((mantle_top - r) / (mantle_top - outer_core_r), 0, 1) ** 0.8,
+            # In the crust the temperature rises slowly near the surface and
+            # quickly near the base, as in the real crust.
+            surface_temp + (mantle_temp - surface_temp) * np.clip(depth / (crust + 3), 0, 1) ** 3,
+        ),
+    )
 
     solid = r <= surface
     layer = np.full(r.shape, EMPTY, dtype=np.uint8)
     layer[solid & (r < outer_core_r)] = IRON
-    layer[solid & (r >= outer_core_r)] = BASALT          # mantle and base of the crust
+    layer[solid & (r >= outer_core_r)] = BASALT  # mantle and base of the crust
 
     # Continental crust: soil on top, sand, basalt basement.
     land = continent & solid
@@ -176,43 +201,48 @@ def earth(world: World, seed: int = 1):
     layer[solid & island & (depth < 2)] = OBSIDIAN
     vent = island & (cone > 0.85) & (depth >= 1.5) & (depth < 9) & solid
     layer[vent] = BASALT
-    temp = np.where(vent, 2100.0, temp)          # above melting, even under pressure
+    temp = np.where(vent, 2100.0, temp)  # above melting, even under pressure
 
     # Deposits in the continental crust.
-    coal = forest & _angle_in(theta, main_at + main_half * 0.1, main_half * 0.3) \
-        & (depth >= 5) & (depth < 6.5)
-    layer[coal] = COAL                                    # ancient buried forest
+    coal = forest & _angle_in(theta, main_at + main_half * 0.1, main_half * 0.3) & (depth >= 5) & (depth < 6.5)
+    layer[coal] = COAL  # ancient buried forest
     # Oil in a dome of the basement: the basalt rises close to the surface and the
     # pocket sits inside it, covered and surrounded by firm rock.
-    dome = land & _angle_in(theta, other_at - other_half * 0.3, other_half * 0.45) \
-        & (depth >= 2) & (depth < crust + 2)
+    dome = land & _angle_in(theta, other_at - other_half * 0.3, other_half * 0.45) & (depth >= 2) & (depth < crust + 2)
     layer[dome] = BASALT
     # The pocket is a rectangle aligned with the grid: this way the roof and walls have
     # rock on both sides for any direction of gravity (see "arch" in simulation.py)
     # and the oil stays trapped.
     oil_at = other_at - other_half * 0.3
-    oil_r = R + float(waves(np.array([oil_at]))[0]) - 5.5
+    oil_r = radius + float(waves(np.array([oil_at]))[0]) - 5.5
     ox, oy = int(cx + oil_r * math.cos(oil_at)), int(cy + oil_r * math.sin(oil_at))
     oil = np.zeros(r.shape, dtype=bool)
-    oil[ox - 2:ox + 3, oy - 1:oy + 2] = True
+    oil[ox - 2 : ox + 3, oy - 1 : oy + 2] = True
     oil &= dome
     layer[oil] = OIL
-    graphite = land & _angle_in(theta, main_at - main_half * 0.2, 0.06) \
-        & (depth >= 9) & (depth < 11)
+    graphite = land & _angle_in(theta, main_at - main_half * 0.2, 0.06) & (depth >= 9) & (depth < 11)
     layer[graphite] = GRAPHITE
     glass = desert & (depth < 1) & (rng.random(r.shape) < 0.08)
-    layer[glass] = GLASS                                  # sand fused by lightning
-    salt_flat = land & _angle_in(theta, other_at + other_half * 0.45, other_half * 0.25) \
-        & (depth < 1.2) & ~_angle_in(theta, lake_at, 0.3)
+    layer[glass] = GLASS  # sand fused by lightning
+    salt_flat = (
+        land
+        & _angle_in(theta, other_at + other_half * 0.45, other_half * 0.25)
+        & (depth < 1.2)
+        & ~_angle_in(theta, lake_at, 0.3)
+    )
     layer[salt_flat] = SALT
     # Diamonds at the bottom of the mantle.
     diamond_at = rng.uniform(-np.pi, np.pi)
-    diamonds = (_angle_in(theta, diamond_at, 0.08) & (r > outer_core_r + 4)
-                & (r < outer_core_r + 9) & (rng.random(r.shape) < 0.35))
+    diamonds = (
+        _angle_in(theta, diamond_at, 0.08)
+        & (r > outer_core_r + 4)
+        & (r < outer_core_r + 9)
+        & (rng.random(r.shape) < 0.35)
+    )
     layer[diamonds] = DIAMOND
 
     # Water: salty ocean in the basins, freshwater lake on the continent.
-    lake_water = lake & ~solid & (r <= R + relief + 3.5)
+    lake_water = lake & ~solid & (r <= radius + relief + 3.5)
     ocean = ~solid & ~continent & (r <= sea) & ~lake
     layer[ocean] = BRINE
     layer[lake_water] = WATER
@@ -258,7 +288,7 @@ def _plant_forests(world: World, rng, soil, cx, cy):
     """
     xs, ys = np.nonzero(soil & (world.cells == DIRT))
     grass = []
-    for x, y in zip(xs.tolist(), ys.tolist()):
+    for x, y in zip(xs.tolist(), ys.tolist(), strict=True):
         ux, uy = x + 0.5 - cx, y + 0.5 - cy
         norm = math.hypot(ux, uy)
         px, py = int(round(x + ux / norm)), int(round(y + uy / norm))
@@ -283,22 +313,28 @@ def _plant_forests(world: World, rng, soil, cx, cy):
             continue
         # Crown: a few branches around the tip of the trunk.
         tx, ty = trunk[-1]
-        crown = [(tx + ox, ty + oy) for ox in range(-2, 3) for oy in range(-2, 3)
-                 if ox * ox + oy * oy <= 5 and rng.random() < 0.6]
-        cells = [(px, py) for px, py in trunk + crown
-                 if 0 <= px < world.width and 0 <= py < world.height
-                 and world.cells[px, py] in GAS_CELLS]
+        crown = [
+            (tx + ox, ty + oy)
+            for ox in range(-2, 3)
+            for oy in range(-2, 3)
+            if ox * ox + oy * oy <= 5 and rng.random() < 0.6
+        ]
+        cells = [
+            (px, py)
+            for px, py in trunk + crown
+            if 0 <= px < world.width and 0 <= py < world.height and world.cells[px, py] in GAS_CELLS
+        ]
         if cells:
-            px, py = zip(*cells)
+            px, py = zip(*cells, strict=True)
             fill(world, px, py, PLANT, 290.0)
     grass = [(px, py) for px, py in grass if world.cells[px, py] in GAS_CELLS]
     if grass:
-        px, py = zip(*grass)
+        px, py = zip(*grass, strict=True)
         fill(world, px, py, PLANT, 290.0)
     # Seeds just above the grass (the soil is already almost fully covered).
     seeds = soil & (rng.random(soil.shape) < 0.05)
     sx, sy = np.nonzero(seeds)
-    for x, y in zip(sx.tolist(), sy.tolist()):
+    for x, y in zip(sx.tolist(), sy.tolist(), strict=True):
         ux, uy = x + 0.5 - cx, y + 0.5 - cy
         norm = math.hypot(ux, uy)
         for step in (1, 2):
@@ -311,8 +347,10 @@ def _plant_forests(world: World, rng, soil, cx, cy):
 
 # ---- simple layered planets -----------------------------------------------------------
 
-def layered(world: World, layers, r_solid, seed: int = 1, core_temp=2900.0,
-            temp_noise=0.12, mixing=1.8, surface_temp=290.0):
+
+def layered(
+    world: World, layers, r_solid, seed: int = 1, core_temp=2900.0, temp_noise=0.12, mixing=1.8, surface_temp=290.0
+):
     """Wavy concentric layers: (material, outer radius, density, undulation)."""
     rng = np.random.default_rng(seed)
     cx, cy = world.width // 2, world.height // 2
@@ -325,7 +363,7 @@ def layered(world: World, layers, r_solid, seed: int = 1, core_temp=2900.0,
             r = float(np.hypot(x - cx, y - cy))
             theta = float(np.arctan2(y - cy, x - cx))
             jitter = rng.normal(0, mixing)
-            for (material, outer, density, _), shape in zip(layers, shapes):
+            for (material, outer, density, _), shape in zip(layers, shapes, strict=True):
                 if r + jitter <= outer * (1 + shape(theta)[0]):
                     if r >= r_solid:
                         t = surface_temp
@@ -343,17 +381,37 @@ def _scaled(world, radii):
 
 
 def normal(world: World, seed: int = 1):
+    """Builds a planet in layers, of medium size."""
     r = _scaled(world, [21, 26, 31, 35, 47])
-    return layered(world, [(IRON, r[0], 1.0, 0.09), (BASALT, r[1], 1.0, 0.09),
-                           (SAND, r[2], 1.0, 0.09), (DIRT, r[3], 1.0, 0.09),
-                           (WATER, r[4], 0.9, 0.09)], r[3], seed)
+    return layered(
+        world,
+        [
+            (IRON, r[0], 1.0, 0.09),
+            (BASALT, r[1], 1.0, 0.09),
+            (SAND, r[2], 1.0, 0.09),
+            (DIRT, r[3], 1.0, 0.09),
+            (WATER, r[4], 0.9, 0.09),
+        ],
+        r[3],
+        seed,
+    )
 
 
 def big(world: World, seed: int = 1):
+    """Builds a planet in layers, large enough to keep its atmosphere."""
     r = _scaled(world, [28, 40, 48, 54, 66])
-    return layered(world, [(IRON, r[0], 1.0, 0.09), (BASALT, r[1], 1.0, 0.09),
-                           (SAND, r[2], 1.0, 0.09), (DIRT, r[3], 1.0, 0.09),
-                           (WATER, r[4], 0.9, 0.09)], r[3], seed)
+    return layered(
+        world,
+        [
+            (IRON, r[0], 1.0, 0.09),
+            (BASALT, r[1], 1.0, 0.09),
+            (SAND, r[2], 1.0, 0.09),
+            (DIRT, r[3], 1.0, 0.09),
+            (WATER, r[4], 0.9, 0.09),
+        ],
+        r[3],
+        seed,
+    )
 
 
 # Name -> (builder, space temperature in K). The space temperature plays the role of

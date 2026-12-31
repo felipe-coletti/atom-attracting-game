@@ -35,6 +35,7 @@ Pressure (approximated by depth: how many layers of matter there are up to the
 vacuum) raises the melting and boiling points. That is why the deep interior of
 a hot planet can remain solid, like Earth's inner core.
 """
+
 import math
 import random
 from array import array
@@ -42,20 +43,56 @@ from array import array
 import numpy as np
 
 from particles import (
-    BOIL, BRINE, BURN_PRODUCTS, CO2, COAL, DENSITY, DIAMOND, DIFFUSIVITY, DIRT, EMISSIVITY,
-    EMPTY, FREEZES_INTO, GAS, GRAPHITE, HEAT_CAPACITY, IGNITION, LIQUID, MATERIALS, MELT, OIL,
-    OXYGEN, PLANT, PRESSURE_BOIL, PRESSURE_MELT, QUENCH_INTO, RADIOGENIC, RIGID, ROOM_TEMP, SALT,
-    SAND, SEED, SOLID, SPEED, WATER, energies_for, energy_for, natural_states, state_for,
-    state_from_energy, temperature_from_energy,
+    BOIL,
+    BRINE,
+    BURN_PRODUCTS,
+    CO2,
+    COAL,
+    DENSITY,
+    DIAMOND,
+    DIFFUSIVITY,
+    DIRT,
+    EMISSIVITY,
+    EMPTY,
+    FREEZES_INTO,
+    GAS,
+    GRAPHITE,
+    HEAT_CAPACITY,
+    IGNITION,
+    LIQUID,
+    MATERIALS,
+    MELT,
+    OIL,
+    OXYGEN,
+    PLANT,
+    PRESSURE_BOIL,
+    PRESSURE_MELT,
+    QUENCH_INTO,
+    RADIOGENIC,
+    RIGID,
+    ROOM_TEMP,
+    SALT,
+    SAND,
+    SEED,
+    SOLID,
+    SPEED,
+    WATER,
+    energies_for,
+    energy_for,
+    natural_states,
+    state_for,
+    state_from_energy,
+    temperature_from_energy,
 )
 
-FALLOFF = 1.0              # force ∝ 1 / r^FALLOFF
-SPACE_TEMP = 3.0           # K; real space is close to 3 K. Adjustable in the game.
-RADIATION = 2e-9           # radiation constant (J per tick per exposed side per K⁴)
-RADIOGENIC_SCALE = 1.0     # multiplies the radioactive heat of each material
-FALL_HEAT = 0.05           # fraction of the potential energy that turns into heat when falling
-QUENCH_RATE = 90.0         # J lost in one tick above which solidification is "fast"
-SKIP_STUCK = True          # skips particles that have nowhere to go (see World.mobile_mask)
+
+FALLOFF = 1.0  # force ∝ 1 / r^FALLOFF
+SPACE_TEMP = 3.0  # K; real space is close to 3 K. Adjustable in the game.
+RADIATION = 2e-9  # radiation constant (J per tick per exposed side per K⁴)
+RADIOGENIC_SCALE = 1.0  # multiplies the radioactive heat of each material
+FALL_HEAT = 0.05  # fraction of the potential energy that turns into heat when falling
+QUENCH_RATE = 90.0  # J lost in one tick above which solidification is "fast"
+SKIP_STUCK = True  # skips particles that have nowhere to go (see World.mobile_mask)
 # Margin (cells) around the particles where gravity and movement are computed.
 # It must be larger than the maximum number of steps of a particle in one tick
 # (very hot gas: 1.5 × 3 = 4.5).
@@ -68,53 +105,53 @@ WAKE_RADIUS = 4
 # the nearby atmosphere. Gas farther away than this is rarefied and keeps the
 # temperature it had.
 HEAT_MARGIN = 12
-PRESSURE_EVERY = 4         # how many ticks between recomputations of depth (pressure)
-GRAVITY_EVERY = 3          # how many ticks between recomputations of the gravitational field
+PRESSURE_EVERY = 4  # how many ticks between recomputations of depth (pressure)
+GRAVITY_EVERY = 3  # how many ticks between recomputations of the gravitational field
 # Thermal agitation of gases against gravity: at each step, a gas moves in a
 # random direction with chance A·T / (A·T + |g|), and otherwise descends. Where
 # gravity is weak (small planets) it spreads out and escapes through the edge of
 # the world; on a large planet, the atmosphere is held. Like Jeans escape.
 GAS_AGITATION = 40.0
-GAS_STEP_FRACTION = 0.35   # fraction of the gas particles that move each tick
+GAS_STEP_FRACTION = 0.35  # fraction of the gas particles that move each tick
 # Turbulence: when agitated, a gas swaps places with another gas with this
 # chance, and gases only separate by density if the difference exceeds
 # GAS_STRATIFY. So nitrogen and oxygen (14% apart) stay mixed, as in real air,
 # while carbon dioxide (~50% denser) tends to accumulate at the bottom.
 GAS_MIX = 0.5
 GAS_STRATIFY = 0.2
-RIGID_SLIDE = 0.15         # chance of a rigid solid sliding diagonally (toppling)
+RIGID_SLIDE = 0.15  # chance of a rigid solid sliding diagonally (toppling)
 MAX_TEMP = 6000.0
 
 # ---- chemistry and biology (World.react) ---------------------------------------
 # Chances per tick: transformations take a few seconds, not an instant.
-DISSOLVE_CHANCE = 0.05     # salt touching fresh water: both become salt water
-GERMINATE_CHANCE = 0.02    # seed resting on dirt, with open sky above
+DISSOLVE_CHANCE = 0.05  # salt touching fresh water: both become salt water
+GERMINATE_CHANCE = 0.02  # seed resting on dirt, with open sky above
 GERMINATE_TEMP = (275.0, 320.0)
 LAND_PLANT_SIZE = (6, 14)  # cells a plant on dirt can grow
-SAND_PLANT_SIZE = (2, 4)   # ... and a plant on sand (small)
-LOOSE_PLANT_SPEED = 1.0    # speed of a plant that lost its support and is falling
+SAND_PLANT_SIZE = (2, 4)  # ... and a plant on sand (small)
+LOOSE_PLANT_SPEED = 1.0  # speed of a plant that lost its support and is falling
 GROW_CHANCE = 0.03
 GROW_TEMP = (260.0, 330.0)
-BRANCH_CHANCE = 0.15       # chance of the tip continuing to grow and also branching
-CHAR_TEMP = 600.0          # above this, plants and seeds turn into coal (pyrolysis)
-BURIAL_DEPTH = 3           # layers above a plant for it to count as buried
+BRANCH_CHANCE = 0.15  # chance of the tip continuing to grow and also branching
+CHAR_TEMP = 600.0  # above this, plants and seeds turn into coal (pyrolysis)
+BURIAL_DEPTH = 3  # layers above a plant for it to count as buried
 FOSSIL_CHANCE = 0.003
 OIL_WINDOW = (320.0, 450.0)  # a buried plant in this range turns into oil; above it, coal
-GRAPHITE_TEMP = 1000.0     # buried coal above this turns into graphite
-DIAMOND_DEPTH = 15         # coal or graphite this deep and hot turns into diamond...
+GRAPHITE_TEMP = 1000.0  # buried coal above this turns into graphite
+DIAMOND_DEPTH = 15  # coal or graphite this deep and hot turns into diamond...
 DIAMOND_TEMP = 1200.0
 DIAMOND_BREAKDOWN_TEMP = 1900.0  # ... and a shallow, overheated diamond goes back to graphite
 
 # ---- combustion (World._burn) ---------------------------------------------------
-BURN_CHANCE = 0.6          # chance per tick of a hot fuel touching air to burn
-FLAME_TEMP = 1700.0        # temperature of the combustion gases (a flame)
-BURN_HEAT = 600.0          # J each burn passes to each neighbor (8): this is how fire spreads
-OXYGEN_REACH = 3           # oxygen within this distance (cells) feeds the fire
-OXYGEN_USE = 0.3           # chance of each burn using up the oxygen particle (each one feeds ~3)
+BURN_CHANCE = 0.6  # chance per tick of a hot fuel touching air to burn
+FLAME_TEMP = 1700.0  # temperature of the combustion gases (a flame)
+BURN_HEAT = 600.0  # J each burn passes to each neighbor (8): this is how fire spreads
+OXYGEN_REACH = 3  # oxygen within this distance (cells) feeds the fire
+OXYGEN_USE = 0.3  # chance of each burn using up the oxygen particle (each one feeds ~3)
 
 # ---- photosynthesis (World._photosynthesis) -------------------------------------
 PHOTOSYNTHESIS_CHANCE = 0.05  # per tick, carbon dioxide touching a plant turns into oxygen
-MAX_PLANT_GROWTH = 14      # the carbon becomes plant: the plant gains growth up to this limit
+MAX_PLANT_GROWTH = 14  # the carbon becomes plant: the plant gains growth up to this limit
 _IGNITION = np.full(256, np.inf)
 for _m, _t in IGNITION.items():
     _IGNITION[_m] = _t
@@ -157,8 +194,7 @@ for _s in (SOLID, LIQUID, GAS):
 # Indexed by [side][d], with side False (-1) or True (+1).
 _RIGID_CANDS = [(d,) for d in range(8)]
 _SLIDE_CANDS = [[(d, (d + s) & 7, (d - s) & 7) for d in range(8)] for s in (-1, 1)]
-_FLUID_CANDS = [[(d, (d + s) & 7, (d - s) & 7, (d + 2 * s) & 7, (d - 2 * s) & 7)
-                 for d in range(8)] for s in (-1, 1)]
+_FLUID_CANDS = [[(d, (d + s) & 7, (d - s) & 7, (d + 2 * s) & 7, (d - 2 * s) & 7) for d in range(8)] for s in (-1, 1)]
 
 
 def pairwise_force(i, positions, masses=None, falloff=FALLOFF):
@@ -325,15 +361,18 @@ def depth_map(filled: np.ndarray) -> np.ndarray:
 
 
 class World:
-    def __init__(self, width: int, height: int, seed: int | None = None,
-                 falloff: float = FALLOFF, space_temp: float = SPACE_TEMP):
+    """The grid of particles, their temperature and everything that moves and changes them."""
+
+    def __init__(
+        self, width: int, height: int, seed: int | None = None, falloff: float = FALLOFF, space_temp: float = SPACE_TEMP
+    ):
         self.width = width
         self.height = height
         self.space_temp = space_temp
-        self.cells = np.zeros((width, height), dtype=np.uint8)    # material, indexed [x, y]
-        self.state = np.zeros((width, height), dtype=np.uint8)    # SOLID / LIQUID / GAS
-        self.energy = np.zeros((width, height))                   # J/cm³
-        self.temp = np.zeros((width, height))                     # K, derived from the energy
+        self.cells = np.zeros((width, height), dtype=np.uint8)  # material, indexed [x, y]
+        self.state = np.zeros((width, height), dtype=np.uint8)  # SOLID / LIQUID / GAS
+        self.energy = np.zeros((width, height))  # J/cm³
+        self.temp = np.zeros((width, height))  # K, derived from the energy
         self.rng = random.Random(seed)
         self.np_rng = np.random.default_rng(seed)
         self.ticks = 0
@@ -361,8 +400,8 @@ class World:
                 if (x - cx) ** 2 + (y - cy) ** 2 <= radius * radius:
                     yield x, y
 
-    def paint(self, cx: int, cy: int, material: int, radius: int = 0,
-              density: float = 1.0, temp: float = ROOM_TEMP):
+    def paint(self, cx: int, cy: int, material: int, radius: int = 0, density: float = 1.0, temp: float = ROOM_TEMP):
+        """Fills the empty cells of a circle with the material, at that temperature."""
         state = state_for(material, temp)
         energy = energy_for(material, temp, state)
         for x, y in self._brush(cx, cy, radius):
@@ -376,6 +415,7 @@ class World:
                 self.life[x, y] = 0
 
     def erase(self, cx: int, cy: int, radius: int = 0):
+        """Empties the cells of a circle."""
         for x, y in self._brush(cx, cy, radius):
             self.cells[x, y] = EMPTY
             self.state[x, y] = SOLID
@@ -399,10 +439,12 @@ class World:
         self._refresh_thermal()
 
     def count(self) -> int:
+        """The number of particles."""
         return int(np.count_nonzero(self.cells))
 
     # ---- simulation ---------------------------------------------------
     def step(self):
+        """Advances the world by one tick."""
         self.ticks += 1
         # The gravitational field changes slowly: recomputing it every GRAVITY_EVERY
         # ticks changes nothing visible and saves the FFT.
@@ -430,8 +472,10 @@ class World:
         if len(xs) == 0:
             return None
         ys = np.flatnonzero(occ.any(axis=0))
-        return (slice(max(xs[0] - margin, 0), min(xs[-1] + 1 + margin, self.width)),
-                slice(max(ys[0] - margin, 0), min(ys[-1] + 1 + margin, self.height)))
+        return (
+            slice(max(xs[0] - margin, 0), min(xs[-1] + 1 + margin, self.width)),
+            slice(max(ys[0] - margin, 0), min(ys[-1] + 1 + margin, self.height)),
+        )
 
     def _dense_box(self):
         """Box for pressure, heat, states and chemistry: the dense matter and the
@@ -445,8 +489,7 @@ class World:
         # tick); distant gas uses the monopole approximation.
         box = self._box(MOVE_MARGIN, dense=True) or self._box(MOVE_MARGIN)
         self._fields = self.gravity.compute(mass, box, far_field=True)
-        self.field_origin = np.arange(self.width * self.height,
-                                      dtype=np.int64).reshape(self.width, self.height)
+        self.field_origin = np.arange(self.width * self.height, dtype=np.int64).reshape(self.width, self.height)
 
     def update_pressure(self):
         """Depth of each cell and melting/boiling points raised by pressure.
@@ -537,7 +580,7 @@ class World:
         # that a very hot cell does not overshoot.
         ts = self.space_temp
         t2 = t * t
-        rad = RADIATION * _EMISSIVITY_FLAT[key] * exposed * (t2 * t2 - ts ** 4)
+        rad = RADIATION * _EMISSIVITY_FLAT[key] * exposed * (t2 * t2 - ts**4)
         limit = 0.2 * cap * np.abs(t - ts)
         delta -= np.clip(rad, -limit, limit)
 
@@ -564,13 +607,11 @@ class World:
             return
         cells, state = self.cells[box], self.state[box]  # views: they modify the grid
         occ = cells != EMPTY
-        new_state = state_from_energy(cells, self.energy[box], state,
-                                      self.melt[box], self.boil[box])
+        new_state = state_from_energy(cells, self.energy[box], state, self.melt[box], self.boil[box])
         freezing = occ & (state == LIQUID) & (new_state == SOLID)
         if freezing.any():
             quenched = self.cooling[box][freezing] > QUENCH_RATE
-            cells[freezing] = np.where(quenched, QUENCH_INTO[cells[freezing]],
-                                       FREEZES_INTO[cells[freezing]])
+            cells[freezing] = np.where(quenched, QUENCH_INTO[cells[freezing]], FREEZES_INTO[cells[freezing]])
         state[...] = np.where(occ, new_state, SOLID)
 
     # ---- chemistry and biology ------------------------------------------
@@ -639,9 +680,13 @@ class World:
             nx, ny = xs + dx, ys + dy
             inside = (nx >= 0) & (nx < self.width) & (ny >= 0) & (ny < self.height)
             nx, ny = np.clip(nx, 0, self.width - 1), np.clip(ny, 0, self.height - 1)
-            pairs = (inside & (self.cells[nx, ny] == WATER) & (self.state[nx, ny] == LIQUID)
-                     & (self.cells[xs, ys] == SALT)
-                     & (self.np_rng.random(len(xs)) < DISSOLVE_CHANCE))
+            pairs = (
+                inside
+                & (self.cells[nx, ny] == WATER)
+                & (self.state[nx, ny] == LIQUID)
+                & (self.cells[xs, ys] == SALT)
+                & (self.np_rng.random(len(xs)) < DISSOLVE_CHANCE)
+            )
             # Each water cell dissolves only one grain at a time.
             _, first = np.unique(nx[pairs] * self.height + ny[pairs], return_index=True)
             ax, ay = xs[pairs][first], ys[pairs][first]
@@ -681,7 +726,7 @@ class World:
             air = self._air_near(x, y)
             if not air:
                 continue
-            if self.rng.random() < OXYGEN_USE:                    # the oxygen is used up
+            if self.rng.random() < OXYGEN_USE:  # the oxygen is used up
                 ax, ay = air[self.rng.randrange(len(air))]
                 self._clear(np.array([ax]), np.array([ay]))
             for n in neighbours:
@@ -709,9 +754,13 @@ class World:
             px = np.clip(xs + dx, 0, self.width - 1)
             py = np.clip(ys + dy, 0, self.height - 1)
             temp = self.temp[px, py]
-            alive = ((self.cells[px, py] == PLANT) & (self.cells[xs, ys] == CO2)
-                     & (temp >= GROW_TEMP[0]) & (temp <= GROW_TEMP[1])
-                     & (self.np_rng.random(len(xs)) < PHOTOSYNTHESIS_CHANCE))
+            alive = (
+                (self.cells[px, py] == PLANT)
+                & (self.cells[xs, ys] == CO2)
+                & (temp >= GROW_TEMP[0])
+                & (temp <= GROW_TEMP[1])
+                & (self.np_rng.random(len(xs)) < PHOTOSYNTHESIS_CHANCE)
+            )
             if not alive.any():
                 continue
             self._convert(xs[alive], ys[alive], OXYGEN, GAS)
@@ -727,9 +776,8 @@ class World:
         r = OXYGEN_REACH
         x0, x1 = max(x - r, 0), min(x + r + 1, self.width)
         y0, y1 = max(y - r, 0), min(y + r + 1, self.height)
-        ax, ay = np.nonzero((self.cells[x0:x1, y0:y1] == OXYGEN)
-                            & (self.state[x0:x1, y0:y1] == GAS))
-        return list(zip((ax + x0).tolist(), (ay + y0).tolist()))
+        ax, ay = np.nonzero((self.cells[x0:x1, y0:y1] == OXYGEN) & (self.state[x0:x1, y0:y1] == GAS))
+        return list(zip((ax + x0).tolist(), (ay + y0).tolist(), strict=True))
 
     def _touches_air(self, xs, ys):
         """Which of the given cells have oxygen (gas) within OXYGEN_REACH cells."""
@@ -806,13 +854,12 @@ class World:
         """Positions (in the box) of `mask` picked at random with the given chance."""
         xs, ys = np.nonzero(mask)
         keep = self.np_rng.random(len(xs)) < chance
-        return zip(xs[keep].tolist(), ys[keep].tolist())
+        return zip(xs[keep].tolist(), ys[keep].tolist(), strict=True)
 
     def _fossilize(self, box):
         """Organic matter and carbon changing with heat and pressure."""
         cells = self.cells[box]
-        relevant = (cells == PLANT) | (cells == SEED) | (cells == COAL) | (cells == GRAPHITE) \
-            | (cells == DIAMOND)
+        relevant = (cells == PLANT) | (cells == SEED) | (cells == COAL) | (cells == GRAPHITE) | (cells == DIAMOND)
         xs, ys = np.nonzero(relevant)
         if len(xs) == 0:
             return
@@ -831,13 +878,11 @@ class World:
             (buried & (temp >= OIL_WINDOW[0]) & (temp < OIL_WINDOW[1]), OIL),
             (buried & (temp >= OIL_WINDOW[1]), COAL),
             # Buried, very hot coal turns into graphite.
-            ((mat == COAL) & (depth >= BURIAL_DEPTH) & (temp >= GRAPHITE_TEMP) & chance,
-             GRAPHITE),
+            ((mat == COAL) & (depth >= BURIAL_DEPTH) & (temp >= GRAPHITE_TEMP) & chance, GRAPHITE),
             # Very deep and hot coal or graphite turns into diamond.
             (carbon & (depth >= DIAMOND_DEPTH) & (temp >= DIAMOND_TEMP) & chance, DIAMOND),
             # Shallow, overheated diamond goes back to graphite.
-            ((mat == DIAMOND) & (depth < DIAMOND_DEPTH) & (temp >= DIAMOND_BREAKDOWN_TEMP)
-             & chance, GRAPHITE),
+            ((mat == DIAMOND) & (depth < DIAMOND_DEPTH) & (temp >= DIAMOND_BREAKDOWN_TEMP) & chance, GRAPHITE),
         ]
         for mask, material in rules:
             self._convert(xs[mask], ys[mask], material)
@@ -905,11 +950,10 @@ class World:
         # Index in the whole grid of each cell of the bordered box, and where each
         # particle was when the field was computed.
         gx0, gy0 = box[0].start - 1, box[1].start - 1
-        full = (np.arange(gx0, gx0 + w + 2)[:, None] * self.height
-                + np.arange(gy0, gy0 + h + 2)[None, :])
+        full = np.arange(gx0, gx0 + w + 2)[:, None] * self.height + np.arange(gy0, gy0 + h + 2)[None, :]
         full_l = array("q", full.astype(np.int64).tobytes())
         origin_l = array("q", np.pad(self.field_origin[box], 1).tobytes())
-        H = self.height
+        height = self.height
         self_exp = (FALLOFF + 1) / 2
 
         # Order: whatever is at the bottom of the gravity well moves first, making room
@@ -917,8 +961,7 @@ class World:
         xs, ys = np.nonzero(cells)
         st_p = state_grid[xs, ys]
         if SKIP_STUCK:
-            mobile = self._mobile(cells, state_grid, self.loose[box], (xs + 1) * hp + (ys + 1),
-                                  angle[xs, ys], st_p)
+            mobile = self._mobile(cells, state_grid, self.loose[box], (xs + 1) * hp + (ys + 1), angle[xs, ys], st_p)
             # Only a fraction of the gas moves each tick (gas is most of the work in an
             # atmosphere, and the shape of the atmosphere does not depend on speed).
             gas = st_p == GAS
@@ -942,7 +985,7 @@ class World:
         src = array("q", np.arange(size, dtype=np.int64).tobytes())
         gains = array("d", bytes(8 * size))  # heat of falling, by source cell
         moved = bytearray(size)
-        woken = bytearray(size)              # neighbors of whatever moved away in this tick
+        woken = bytearray(size)  # neighbors of whatever moved away in this tick
         ones3 = b"\x01\x01\x01"
 
         offs = [dx * hp + dy for dx, dy in DIRECTIONS]
@@ -957,21 +1000,26 @@ class World:
             """Rigid solid supported on its sides by other rigid solids (or by the edge
             of the world), relative to gravity d: with vertical gravity, the sides are
             east and west; horizontal, north and south; diagonal, either pair will do."""
-            if d & 2 == 0 or d & 1:  # d = 0, 4 (horizontal) or diagonal
-                if (rigid_tab[cb[i + north] * 3 + sb[i + north]]
-                        and rigid_tab[cb[i + south] * 3 + sb[i + south]]):
-                    return True
-            if d & 2 or d & 1:       # d = 2, 6 (vertical) or diagonal
-                if (rigid_tab[cb[i + east] * 3 + sb[i + east]]
-                        and rigid_tab[cb[i + west] * 3 + sb[i + west]]):
-                    return True
-            return False
+            # d = 0, 4 (horizontal) or diagonal
+            if (
+                (d & 2 == 0 or d & 1)
+                and rigid_tab[cb[i + north] * 3 + sb[i + north]]
+                and rigid_tab[cb[i + south] * 3 + sb[i + south]]
+            ):
+                return True
+            # d = 2, 6 (vertical) or diagonal
+            return bool(
+                (d & 2 or d & 1)
+                and rigid_tab[cb[i + east] * 3 + sb[i + east]]
+                and rigid_tab[cb[i + west] * 3 + sb[i + west]]
+            )
+
         fall_heat, agitation, rigid_slide = FALL_HEAT, GAS_AGITATION, RIGID_SLIDE
         gas_mix, gas_stratify = GAS_MIX, 1.0 - GAS_STRATIFY
         skip = SKIP_STUCK
         any_move = False
 
-        for i, can_move in zip(order_l, mobile_l):
+        for i, can_move in zip(order_l, mobile_l, strict=True):
             if not can_move and not woken[i]:
                 continue
             if moved[i]:
@@ -1018,8 +1066,8 @@ class World:
                     else:
                         # The particle left the place where it was when the field was computed:
                         # subtract its own pull at that place.
-                        ox, oy = divmod(origin, H)
-                        cx, cy = divmod(here, H)
+                        ox, oy = divmod(origin, height)
+                        cx, cy = divmod(here, height)
                         dx, dy = ox - cx, oy - cy
                         wself = my_d / (dx * dx + dy * dy) ** self_exp
                         gx = fx_l[i] - dx * wself
@@ -1068,10 +1116,14 @@ class World:
                             elif od >= my_d * gas_stratify:
                                 k += 1
                                 continue
-                        if (mixing or od < my_d) and (st == LIQUID or not rigid_tab[tkey]) and not (
-                                my_rigid and (supported(i, d) or (
-                                    c != d and rigid_tab[cb[i + offs[d]] * 3
-                                                         + sb[i + offs[d]]]))):
+                        if (
+                            (mixing or od < my_d)
+                            and (st == LIQUID or not rigid_tab[tkey])
+                            and not (
+                                my_rigid
+                                and (supported(i, d) or (c != d and rigid_tab[cb[i + offs[d]] * 3 + sb[i + offs[d]]]))
+                            )
+                        ):
                             cb[j], sb[j], cb[i], sb[i] = m, st, t, ts
                             src[i], src[j] = src[j], src[i]
                             gains[src[j]] += fall_heat * my_d * (pot_l[i] - pot_l[j])
@@ -1087,9 +1139,9 @@ class World:
                     # Only the neighborhood the particle left can gain options (an empty cell,
                     # or something lighter that swapped places); occupying the destination cell
                     # only takes options away from its neighbors.
-                    woken[i - hp - 1:i - hp + 2] = ones3
-                    woken[i - 1:i + 2] = ones3
-                    woken[i + hp - 1:i + hp + 2] = ones3
+                    woken[i - hp - 1 : i - hp + 2] = ones3
+                    woken[i - 1 : i + 2] = ones3
+                    woken[i + hp - 1 : i + hp + 2] = ones3
                 i = nxt
             # Only mark what really moved: a particle that stood still can still be
             # displaced by a denser one in this same tick.
@@ -1115,13 +1167,18 @@ class World:
         angle = np.arctan2(fy, fx) / EIGHTH
         flat = (xs + 1) * (self.height + 2) + (ys + 1)
         mask = np.zeros(self.cells.shape, dtype=bool)
-        mask[xs, ys] = self._mobile(self.cells, self.state, self.loose, flat, angle[xs, ys],
-                                    self.state[xs, ys])
+        mask[xs, ys] = self._mobile(self.cells, self.state, self.loose, flat, angle[xs, ys], self.state[xs, ys])
         return mask
 
     @staticmethod
-    def _mobile(cells: np.ndarray, state_grid: np.ndarray, loose: np.ndarray, flat: np.ndarray,
-                angle: np.ndarray, state: np.ndarray) -> np.ndarray:
+    def _mobile(
+        cells: np.ndarray,
+        state_grid: np.ndarray,
+        loose: np.ndarray,
+        flat: np.ndarray,
+        angle: np.ndarray,
+        state: np.ndarray,
+    ) -> np.ndarray:
         """Which of the given particles have any chance of moving in this tick.
 
         A particle only moves to an empty neighbor or swaps with a less dense one, and
@@ -1137,7 +1194,7 @@ class World:
         hp = cells.shape[1] + 2
         occ = cells != EMPTY
         dens = np.where(occ, DENSITY[cells, state_grid], -1.0)  # empty: lighter than everything
-        dens_p = np.pad(dens, 1, constant_values=np.inf).ravel()     # the edges of the world are walls
+        dens_p = np.pad(dens, 1, constant_values=np.inf).ravel()  # the edges of the world are walls
         rigid_p = np.pad(RIGID[cells, state_grid] & occ, 1).ravel()
         mine = dens_p[flat]
         liquid = state == LIQUID  # only liquids pass through rigid solids
@@ -1156,8 +1213,7 @@ class World:
         # particle tries (within MAX_ANGLE_EIGHTHS of gravity)?
         if len(idx):
             f, a, mi, liq = flat[idx], angle[idx], mine[idx], liquid[idx]
-            limit = np.where(state[idx] == SOLID, MAX_ANGLE_EIGHTHS[SOLID],
-                             MAX_ANGLE_EIGHTHS[LIQUID])
+            limit = np.where(state[idx] == SOLID, MAX_ANGLE_EIGHTHS[SOLID], MAX_ANGLE_EIGHTHS[LIQUID])
             ok = np.zeros(len(idx), dtype=bool)
             for k, off in enumerate(offsets):
                 # Angular distance between direction k and gravity, in eighths (0 to 4).

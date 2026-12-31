@@ -1,0 +1,19 @@
+target-version = "py313"
+line-length = 120
+
+[format]
+quote-style = "preserve"
+
+[lint]
+# Errors, names, docs of what is public, line length, silent exceptions
+# and the newline at the end of a file.
+select = ["E", "F", "W", "B", "N", "I", "BLE", "S110", "D101", "D102", "D103", "SIM", "UP"]
+
+[lint.isort]
+lines-after-imports = 2
+
+[lint.per-file-ignores]
+# main.py adds src/ to the path before it imports from there.
+"main.py" = ["E402", "I"]
+# The name of a test says what it checks.
+"tests/*" = ["D"]
