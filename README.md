@@ -203,8 +203,10 @@ The project follows the basic game template of [conventions](https://github.com/
 ## Tests
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 python -m unittest
+ruff check
+ruff format --check
 ```
 
 ## Screenshots
