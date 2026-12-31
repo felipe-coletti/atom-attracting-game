@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'atom-attracting-game'
 
 # Folders the game reads at run time, kept at the same place inside the
-# executable (see main.py).
+# executable (see src/resources.py).
 DATA = ('assets',)
 
 SYSTEMS = {'Windows': 'windows', 'Darwin': 'macos', 'Linux': 'linux'}
@@ -46,6 +46,8 @@ def build(version):
         str(ROOT / 'build'),
         '--specpath',
         str(ROOT / 'build'),
+        '--paths',
+        str(ROOT / 'src'),
     ]
 
     # The window draws its own icon from icon.png; the file's icon comes
